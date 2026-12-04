@@ -47,7 +47,7 @@
     "postversion": "git push --follow-tags"
   },
   "devDependencies": {
-    "oxfmt": "^0.77.0",
+    "oxfmt": "^0.81.0",
     "oxlint": "^1.92.0",
     "tsrs": "0.23.0-ts7.1.0-beta",
     "typescript": "^6.0.3",
