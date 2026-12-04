@@ -1,14 +1,3 @@
-## [Unreleased]
-
-### Other Changes
-
-- Update cites ([55e265c](https://github.com/GMOD/graph-stress-layout/commit/55e265c87e97ee20e887832464f1508f83da4778))
-- Link BandageJS at GMOD/BandageJS, where the repository moved ([b4953ad](https://github.com/GMOD/graph-stress-layout/commit/b4953ad5308c30b78b998a03379697460a9e16b0))
-- Format the README, which failed the format check since the cite update ([ad46514](https://github.com/GMOD/graph-stress-layout/commit/ad46514bd660bfcc737a1ec9579c064593b1b76c))
-- Link the Pangenomes section of jbrowse.org's tutorials in place of a hand-picked few HPRC tutorials ([ad3acc9](https://github.com/GMOD/graph-stress-layout/commit/ad3acc90e7a7b5b265c6fef39f22044d4575d563))
-- Simplify the README: placement, the stress layout and references moved to docs/how-it-works.md ([49e5427](https://github.com/GMOD/graph-stress-layout/commit/49e5427c561ae65963b3519e50ff6ee3123aad46))
-- Format with the oxfmt config the GMOD graph repos share: oxfmt 0.81.0, prose wrapped at 80, imports sorted with scripts left as written ([b7f8f3b](https://github.com/GMOD/graph-stress-layout/commit/b7f8f3b571f723386fc0ffacfc6c4ead27f6a1f5))
-
 ## [1.1.0](https://github.com/GMOD/graph-stress-layout/compare/v1.0.0...v1.1.0) (2026-11-22)
 
 ### Other Changes
