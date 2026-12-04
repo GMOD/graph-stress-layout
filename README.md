@@ -61,7 +61,7 @@ const { nodePositions } = stressLayout(
   and drawing engine
 - [@jbrowse/graph-fmmm-layout](https://github.com/GMOD/graph-fmmm-layout) -
   Bandage's force-directed FMMM layout as wasm
-- [BandageJS](https://github.com/cmdcolin/BandageJS) - browser viewer for GFA
+- [BandageJS](https://github.com/GMOD/BandageJS) - browser viewer for GFA
   files, gfa-to-tabix walk files and gbz-base databases
 - [ggbandage](https://github.com/GMOD/ggbandage) - Bandage-style graph figures
   as ggplot2 layers
