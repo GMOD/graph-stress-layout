@@ -236,8 +236,8 @@ export function stressLayout(
   const c = chains(request)
   const { n, off, nb, wt, seedX, seedY, first, count, per, link } = c
   const o = request.options
-  const quality =
-    QUALITY[Math.max(0, Math.min(4, num(opts.quality ?? o.quality, 2)))]!
+  const level = Math.round(num(opts.quality ?? o.quality, 2))
+  const quality = QUALITY[Math.max(0, Math.min(4, level))]!
   const gap = num(opts.componentSeparation ?? o.componentSeparation, 15)
   const rand = xorshift(num(opts.seed ?? o.seed, 1))
   const X = new Float64Array(n)

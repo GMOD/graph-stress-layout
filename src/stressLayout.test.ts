@@ -149,6 +149,13 @@ test('a straight backbone node keeps its exact length through smoothing', () => 
   }
 })
 
+test('a quality between two levels takes the nearer one', () => {
+  const request = seedBackbone(anchored())
+  expect(stressLayout(request, { quality: 1.6 })).toEqual(
+    stressLayout(request, { quality: 2 }),
+  )
+})
+
 test.each([
   ['link', { edgeLength: 0 }],
   ['node', { minimumNodeLength: 0 }],
