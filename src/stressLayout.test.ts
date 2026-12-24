@@ -148,3 +148,23 @@ test('a straight backbone node keeps its exact length through smoothing', () => 
     expect(polylineLength(nodePositions[id]!)).toBeCloseTo(100, 6)
   }
 })
+
+test.each([
+  ['link', { edgeLength: 0 }],
+  ['node', { minimumNodeLength: 0 }],
+])('a %s of zero length leaves every point finite', (_, zero) => {
+  const { nodePositions } = stressLayout({
+    graph: {
+      nodes: [
+        { id: 'a', length: 0 },
+        { id: 'b', length: 100 },
+      ],
+      edges: [{ from: 'a', to: 'b' }],
+    },
+    options: { ...anchored().options, ...zero },
+  })
+  const points = Object.values(nodePositions).flat()
+  expect(
+    points.filter(p => !Number.isFinite(p.x) || !Number.isFinite(p.y)),
+  ).toEqual([])
+})

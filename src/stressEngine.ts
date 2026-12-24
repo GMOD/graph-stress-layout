@@ -248,13 +248,20 @@ export function stressLayout(
   }
   const { comp, members } = components(c)
 
+  // the schedule and walk lengths are logs of dmin, so a link or node of zero
+  // length stays out of it
   let dmin = Infinity
   let total = 0
   for (let e = 0; e < nb.length; e++) {
-    dmin = Math.min(dmin, wt[e]!)
+    if (wt[e]! > 0) {
+      dmin = Math.min(dmin, wt[e]!)
+    }
     total += wt[e]!
   }
   total /= 2
+  if (dmin === Infinity) {
+    dmin = 1
+  }
   let anySeed = false
   for (let i = 0; i < n; i++) {
     if (!Number.isNaN(seedX[i])) {
@@ -385,7 +392,8 @@ export function stressLayout(
   const radius = UNTANGLE_LINKS * link
   const key = (x: number, y: number) =>
     (Math.floor(x / radius) * 73856093) ^ (Math.floor(y / radius) * 19349663)
-  for (let u = 0; u < (loose.length ? UNTANGLE_PASSES : 0); u++) {
+  const passes = loose.length && radius > 0 ? UNTANGLE_PASSES : 0
+  for (let u = 0; u < passes; u++) {
     const grid = new Map<number, number[]>()
     for (const i of loose) {
       const k = key(X[i]!, Y[i]!)
