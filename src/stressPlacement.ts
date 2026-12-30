@@ -659,6 +659,11 @@ class Ink {
 // How far across a strand is drawn: its gap, or about the circle it closes
 const reachOf = ({ length, tA, tB }: Strand) => Math.max(tB - tA, length / 3)
 
+// The stances a loop of `length` may try: all but those that would close it
+// narrower than two lanes, its legs lying on each other
+const stancesFor = (length: number, gap: number) =>
+  STANCES.filter((way, i) => i === 0 || circleOf(length, way.leg).radius >= gap)
+
 // The ways a loop of `length` between feet `c` apart could stand to one side of
 // the frame. One too short for legs is an arc, at least as deep as an arch over
 // the same gap
@@ -669,7 +674,7 @@ function loops(
   c: number,
   length: number,
   gap: number,
-  ways: readonly Stance[] = STANCES,
+  ways: readonly Stance[],
 ): Candidate[] {
   if (length < ARC_MOST * c) {
     const L = Math.max(length, archLength(c, archDepth(c, gap)))
@@ -1409,7 +1414,7 @@ class Placer {
         neck: LOOP_NECK,
       },
       candidates: [
-        ...place(length, [stance, ...STANCES]),
+        ...place(length, [stance, ...stancesFor(length, gap)]),
         ...STRETCHES.flatMap(n => place(length + n * gap, [stance])),
       ],
     }
@@ -1442,7 +1447,7 @@ class Placer {
           true,
         )
       : curve
-    const place = (sign: number, L: number, ways?: readonly Stance[]) =>
+    const place = (sign: number, L: number, ways: readonly Stance[]) =>
       stands
         ? loops(frame, 0, sign, c, L, gap, ways)
         : loops(frame, tA, sign, tB - tA, L, gap, ways)
@@ -1451,7 +1456,7 @@ class Placer {
       // one that stands on its own legs may touch no part of the loop it is on
       stand: { frame, feet, home: Math.sign(y), neck: 2 * NECK },
       candidates: [
-        ...STANCES.flatMap(way =>
+        ...stancesFor(length, gap).flatMap(way =>
           [1, -1].flatMap(sign => place(sign, length, [way])),
         ),
         ...STRETCHES.flatMap(n => place(1, length + n * gap, [UPRIGHT])),
@@ -1603,7 +1608,7 @@ class Placer {
             : {
                 stand,
                 candidates: [sign, -sign].flatMap(side =>
-                  loops(frame, tA, side, c, L, gap, STANCES),
+                  loops(frame, tA, side, c, L, gap, stancesFor(L, gap)),
                 ),
               },
       )
