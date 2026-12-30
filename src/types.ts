@@ -1,10 +1,13 @@
 // A node as the engine takes it. `length` is in bp, drawn at the request's
-// `nodeLengthPerMegabase`. A node of rank 0 is the reference backbone, `start`
+// `nodeLengthPerMegabase`, or `drawn` units long where that is given, and `bp`
+// its bases where `length` was changed to draw it. A node of rank 0 is the reference backbone, `start`
 // its reference position, and an optional `x`/`y` is where its chain starts: a
 // backbone seeded along x is held straight and in order.
 export interface StressNode {
   id: string
   length: number
+  bp?: number
+  drawn?: number
   x?: number
   y?: number
   stable?: { rank: number; start?: number }
@@ -23,14 +26,30 @@ export interface StressEdge {
 // `options` carries the drawn scale (`nodeLengthPerMegabase`,
 // `minimumNodeLength`, `nodeSegmentLength`, `edgeLength`) and, unless
 // StressOptions says otherwise, `quality` (0-4), `seed` and
-// `componentSeparation`. `laneGap`, 15 where it is left out, is how far apart in
-// drawn units two lines read as two at the scale the drawing will be shown at.
+// `componentSeparation`. `pane` is what an anchored drawing is laid out for.
+// `loopsToScale` draws a loop as long as its bases of backbone, however many
+// short nodes it is cut into, and `unitsPerBase` is how long a base of backbone
+// is where the request seeds it at its bases and not end to end.
 export interface StressRequest {
   graph: {
     nodes: StressNode[]
     edges: StressEdge[]
   }
-  options: Record<string, unknown>
+  options: Record<string, unknown> & {
+    pane?: StressPane
+    loopsToScale?: boolean
+    unitsPerBase?: number
+  }
+}
+
+// The room a drawing is fitted to, in px, and how far apart two lines are drawn
+// there to read as two. `unitsPerPx` where the scale is the host's: loops then
+// come in to the height, at one share of their length
+export interface StressPane {
+  width: number
+  height: number
+  lanePx: number
+  unitsPerPx?: number
 }
 
 export interface NodeSegment {

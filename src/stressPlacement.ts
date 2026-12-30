@@ -14,9 +14,9 @@ export const ROUTE_ID = '\u0000deletion:'
 // - A piece longer than its gap is a loop. It leaves the backbone at both feet
 //   along straight legs, tangent to the arc of a circle that closes it, so it
 //   has no corner and no stem. One under 3.3 times its gap is a plain arc.
-// - Loops on one foot share it: a loop with room for another holds it inside,
-//   its legs steeper, and those that no loop holds stand side by side, each in
-//   its own share of the turn below the foot. Neither can cross the other.
+// - Loops near one another are weighed together and stand side by side, leaning
+//   and narrowed to make room, and one goes round another only where side by side
+//   they would cross, as two between one pair of feet do.
 // - A piece near its gap's length follows an arch under it, and a much shorter
 //   one is a straight bar, hung deeper the wider the gap so its links leave the
 //   lane.
@@ -27,8 +27,8 @@ export const ROUTE_ID = '\u0000deletion:'
 // What a spine leaves unplaced becomes pieces anchored on it, so nesting
 // recurses. Components with no backbone stay NaN for the engine's random start.
 
-// the least gap between two lanes in drawn units, and what a request asks for
-// with `laneGap`, which a drawing at many units a px needs wider
+// the gap between two lanes in drawn units where the request states no pane, and
+// the most one keeps that is too small to be seen
 const LANE_GAP = 15
 // shares of a piece's lane gap
 const MIN_DEPTH = 0.8
@@ -52,13 +52,33 @@ const LEG = Math.PI / 4
 const LEGS = [45, 60, 70, 35, 25, 15, 8].map(radians)
 const LEANS = [0, 15, -15, 30, -30, 45, -45, 60, -60].map(radians)
 // the furthest a leg leans from upright, which keeps it off the backbone
-const LEAST_RISE = radians(70)
-// the turn below a foot that loops side by side share, and how much of its
-// share each takes
-const FAN = radians(130)
-const FAN_SHARE = 0.8
-// how many lane gaps longer a loop may be drawn to go round what it holds
-const STRETCHES = [2, 4, 6, 8, 12, 16]
+const LEAST_RISE = radians(76)
+// How long a loop of no bases would be drawn, in px, so that one of a few can be
+// seen. Every loop is that much longer than its bases, so the longer of
+// two is the one of more bases
+const LEAST_LOOP_PX = 40
+// The stances loops near each other are weighed at together, how many loops at
+// most, and what one inside another counts for beside the lean and the narrowing
+// that would stand it alongside
+const PLAN_LEGS = [45, 38, 32, 26, 21, 17, 14, 11].map(radians)
+const PLAN_LEANS = [
+  0, 10, -10, 20, -20, 30, -30, 40, -40, 50, -50, 62, -62,
+].map(radians)
+const MOST_PLANNED = 12
+// how many orders of taking them are tried
+const MOST_STARTS = 60
+const NESTED = 3
+// and what a loop with none of the room its name needs counts for
+const NAMELESS = 5
+// how much room, in lane gaps, a loop's name needs beside it
+const NAME_GAP = 4
+// how deep a loop hangs per unit of its length at those stances, at the most
+const LOOP_DEPTH = 0.43
+// the share of the room a drawing has that its arches may take
+const ARCH_ROOM = 0.35
+// how much smaller than its backbone alone a drawing is fitted before its lines
+// are spaced again for it
+const REFITTED_FROM = 1.2
 // how many orders of placing the pieces are tried
 const MOST_ORDERS = 6
 const BAR_SLIDES = [0, -1 / 3, 1 / 3, -2 / 3, 2 / 3]
@@ -111,6 +131,9 @@ interface SpineStep {
 // The way from one foot of a piece to the other, and what hangs from it
 interface Strand {
   spine: SpineStep[]
+  // the bases along it, and how long its own nodes and links draw
+  bases: number
+  own: number
   // what each node's drawn length and each link is multiplied by, which makes
   // a loop as long as the same sequence of backbone
   stretch: number
@@ -148,7 +171,7 @@ interface Stance {
 
 const UPRIGHT: Stance = { leg: LEG, lean: 0 }
 const STANCES: Stance[] = LEANS.flatMap(lean =>
-  LEGS.map(leg => ({ leg, lean })),
+  LEGS.map(leg => (leg === LEG && lean === 0 ? UPRIGHT : { leg, lean })),
 ).filter(({ leg, lean }) => Math.abs(lean) + leg <= LEAST_RISE + 1e-9)
 // a loop this many times its gap is an arc whose ends meet the gap at the
 // angle upright legs do
@@ -328,9 +351,17 @@ function circleOf(length: number, leg: number) {
   return { radius, away: radius / Math.sin(leg) }
 }
 
+// An arc from foot to foot as long as asked, or as deep as a line needs to be
+// clear of the one it stands on
+const bowFlat = (c: number, length: number, gap: number) =>
+  arcFlat(c, Math.max(length, archLength(c, MIN_DEPTH * gap)))
+
 // How deep an arch stands over a gap of `c`
-function archDepth(c: number, gap: number) {
-  return Math.max(MIN_DEPTH * gap, Math.min(BOW * c, BOW_CAP * gap))
+function archDepth(c: number, gap: number, room = Infinity) {
+  return Math.max(
+    MIN_DEPTH * gap,
+    Math.min(BOW * c, BOW_CAP * gap, ARCH_ROOM * room),
+  )
 }
 
 function lineFlat(
@@ -499,7 +530,7 @@ function depths(from: number, n: number, gap: number) {
 
 function spanOf(anchors: Anchor[]) {
   if (anchors.length === 0) {
-    return Infinity
+    return 0
   }
   let lo = Infinity
   let hi = -Infinity
@@ -665,8 +696,7 @@ const stancesFor = (length: number, gap: number) =>
   STANCES.filter((way, i) => i === 0 || circleOf(length, way.leg).radius >= gap)
 
 // The ways a loop of `length` between feet `c` apart could stand to one side of
-// the frame. One too short for legs is an arc, at least as deep as an arch over
-// the same gap
+// the frame. Upright, one too short for legs that far apart is an arc
 function loops(
   frame: Curve,
   tA: number,
@@ -676,83 +706,352 @@ function loops(
   gap: number,
   ways: readonly Stance[],
 ): Candidate[] {
-  if (length < ARC_MOST * c) {
-    const L = Math.max(length, archLength(c, archDepth(c, gap)))
-    return [step => fitted(frame, tA, sign, l => arcFlat(c, l), L, step)]
-  }
+  const arc: Candidate[] =
+    length < ARC_MOST * c
+      ? [step => fitted(frame, tA, sign, l => bowFlat(c, l, gap), length, step)]
+      : []
   return ways.flatMap(way => {
+    if (way === UPRIGHT) {
+      const upright = arc.length ? undefined : loopFlat(c, length, way)
+      return upright
+        ? [(step: number) => mapFlat(frame, tA, sign, upright, step)]
+        : arc
+    }
     const flat = loopFlat(c, length, way)
     return flat ? [(step: number) => mapFlat(frame, tA, sign, flat, step)] : []
   })
 }
 
-// How each loop on the backbone would best stand. Loops on one pair of feet
-// share it: one that another has room for goes inside it, its legs that much
-// steeper, and those left stand side by side. Between feet a lane or more apart
-// they can only go one inside the other.
-function stances(strands: Strand[], gap: number): Placed[] {
-  const groups: Strand[][] = []
-  for (const strand of strands.toSorted((a, b) => a.tA - b.tA)) {
-    let i = groups.length - 1
-    while (i >= 0 && Math.abs(groups[i]![0]!.tB - strand.tB) >= gap) {
-      i = strand.tA - groups[i]![0]!.tA < gap ? i - 1 : -1
-    }
-    const group =
-      i >= 0 && strand.tA - groups[i]![0]!.tA < gap ? groups[i] : undefined
-    if (group) {
-      group.push(strand)
-    } else {
-      groups.push([strand])
-    }
-  }
-  const spanOfGroup = ([s]: Strand[]) => s!.tB - s!.tA
-  return groups
-    .map(group => group.toSorted((a, b) => b.length - a.length))
-    .flatMap(group => {
-      const apart = spanOfGroup(group) >= gap
-      // the least fan that holds them all: with more side by side each has less
-      // room, so what fits is asked again
-      let nests: Strand[][] = []
-      for (let side = 1; side <= group.length; side++) {
-        const leg = legOf(side)
-        nests = Array.from({ length: side }, () => [])
-        const fits = group.every(strand => {
-          const nest = nests.find(
-            held => held.length === 0 || apart || holds(held, strand, leg, gap),
-          )
-          nest?.push(strand)
-          return nest !== undefined
-        })
-        if (fits) {
-          break
-        }
-      }
-      const leg = legOf(nests.length)
-      return nests.flatMap((nest, j) =>
-        nest.map((strand, i) => ({
-          strand,
-          stance: {
-            leg: leg * (1 - i / nest.length),
-            lean: FAN * ((j + 0.5) / nests.length - 0.5),
-          },
-        })),
-      )
-    })
+// A stance a loop on the backbone could take, as a line from foot to foot
+interface Pose {
+  stance: Stance
+  line: Point[]
+  // how far it leans and narrows from upright
+  bend: number
+  lo: number
+  hi: number
+  // what it keeps clear round it
+  gap: number
 }
 
-const legOf = (side: number) =>
-  side === 1 ? LEG : (FAN_SHARE * FAN) / (2 * side)
+// samples of a pose's line
+const POSE_POINTS = 36
 
-// Whether the innermost loop of a nest has room for one more inside it, whose
-// steeper legs keep it between the legs of the other
-function holds(nest: Strand[], strand: Strand, leg: number, gap: number) {
-  const n = nest.length + 1
-  const outer = circleOf(nest.at(-1)!.length, leg * (1 - (n - 2) / n))
-  const inner = circleOf(strand.length, leg * (1 - (n - 1) / n))
-  return (
-    inner.away <= outer.away ||
-    inner.away - outer.away + inner.radius + gap * CLEAR <= outer.radius
+function posesOf(strand: Strand, lane: number): Pose[] {
+  const { length, tA, tB } = strand
+  const gap = Math.min(lane, reachOf(strand) * REACH_CLEAR)
+  const c = tB - tA
+  return PLAN_LEANS.flatMap(lean =>
+    PLAN_LEGS.map(leg => (leg === LEG && lean === 0 ? UPRIGHT : { leg, lean })),
   )
+    .flatMap((stance): Pose[] => {
+      const { leg, lean } = stance
+      const upright = stance === UPRIGHT
+      const flat =
+        upright && length < ARC_MOST * c
+          ? bowFlat(c, length, gap)
+          : Math.abs(lean) + leg <= LEAST_RISE + 1e-9 &&
+              (upright || circleOf(length, leg).radius >= gap)
+            ? loopFlat(c, length, stance)
+            : undefined
+      if (!flat) {
+        return []
+      }
+      const line = Array.from({ length: POSE_POINTS + 1 }, (_, i) => {
+        const { u, v } = flat.at((flat.length * i) / POSE_POINTS)
+        return { x: tA + u, y: v }
+      })
+      const lo = line.reduce((m, p) => Math.min(m, p.x), Infinity) - gap
+      const hi = line.reduce((m, p) => Math.max(m, p.x), -Infinity) + gap
+      const bend = (1 - leg / LEG) ** 2 + (lean / LEAST_RISE) ** 2
+      return [{ stance, line, bend, lo, hi, gap }]
+    })
+    .sort((a, b) => a.bend - b.bend)
+}
+
+// whether `p` is inside the loop a line closes
+function inside(p: Point, line: Point[]) {
+  let within = false
+  for (let i = 0, j = line.length - 1; i < line.length; j = i++) {
+    const a = line[i]!
+    const b = line[j]!
+    if (
+      a.y > p.y !== b.y > p.y &&
+      p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x
+    ) {
+      within = !within
+    }
+  }
+  return within
+}
+
+// How far short of the room its name needs beside it a loop comes: for one round
+// another, on the side where it leaves the more, and for two alongside, where
+// they come nearest past their feet
+function tightness(a: Point[], b: Point[], gap: number, nested: boolean) {
+  if (nested) {
+    const [p, q] = [across(a), across(b)]
+    const side = Math.max(Math.abs(p.lo - q.lo), Math.abs(p.hi - q.hi))
+    return Math.max(0, 1 - side / (NAME_GAP * gap))
+  }
+  let least = NAME_GAP * gap
+  for (const p of a) {
+    const off = Math.min(
+      Math.hypot(p.x - a[0]!.x, p.y),
+      Math.hypot(p.x - a.at(-1)!.x, p.y),
+    )
+    if (off > LOOP_NECK * gap) {
+      for (let j = 1; j < b.length; j++) {
+        least = Math.min(least, fromSegment(p, b[j - 1]!, b[j]!))
+      }
+    }
+  }
+  return 1 - least / (NAME_GAP * gap)
+}
+
+function across(line: Point[]) {
+  let lo = Infinity
+  let hi = -Infinity
+  for (const { x } of line) {
+    lo = Math.min(lo, x)
+    hi = Math.max(hi, x)
+  }
+  return { lo, hi }
+}
+
+// What two poses cost beside each other: most for a crossing, less for each
+// sample too near, and least for one inside the other, which leaves the less room
+// round it the larger a `share` of the other's length it is, and nothing where
+// its feet are `between` the other's and it can hang nowhere else
+function clash(p: Pose, q: Pose, share: number, between: boolean) {
+  const gap = Math.min(p.gap, q.gap)
+  if (p.hi < q.lo || q.hi < p.lo) {
+    return 0
+  }
+  let crossings = 0
+  let near = 0
+  const a = p.line
+  const b = q.line
+  for (let i = 1; i < a.length; i++) {
+    const from = a[i - 1]!
+    const to = a[i]!
+    const midY = (from.y + to.y) / 2
+    if (midY < FOOT * gap) {
+      continue
+    }
+    const midX = (from.x + to.x) / 2
+    const lowX = Math.min(from.x, to.x)
+    const highX = Math.max(from.x, to.x)
+    if (highX < q.lo || lowX > q.hi) {
+      continue
+    }
+    const own = Math.min(
+      Math.hypot(midX - a[0]!.x, midY),
+      Math.hypot(midX - a.at(-1)!.x, midY),
+    )
+    let closest = Infinity
+    for (let j = 1; j < b.length; j++) {
+      const c = b[j - 1]!
+      const d = b[j]!
+      if (
+        Math.max(c.x, d.x) >= lowX &&
+        Math.min(c.x, d.x) <= highX &&
+        crosses(from, to, c, d)
+      ) {
+        crossings++
+      }
+      if (own > LOOP_NECK * gap && closest > CLEAR * gap) {
+        closest = Math.min(closest, fromSegment({ x: midX, y: midY }, c, d))
+      }
+    }
+    near += closest < CLEAR * gap ? 1 : 0
+  }
+  const middle = POSE_POINTS / 2
+  const nested = inside(a[middle]!, b) || inside(b[middle]!, a)
+  return (
+    crossings * 1e6 +
+    near * 1e3 +
+    tightness(a, b, gap, nested) * (nested ? NAMELESS : 1) +
+    (nested && !between ? NESTED * share ** 2 : 0)
+  )
+}
+
+// How each loop on the backbone would best stand. Loops near enough to run into
+// one another are weighed together: of the ways they can all stand, the one with
+// the fewest crossings, then the one that keeps them apart, then the one with
+// least leaning, narrowing and going one inside the other. More than a few are
+// left to find their places one after another
+function stances(strands: Strand[], gap: number): Placed[] {
+  const clusters: Strand[][] = []
+  let end = -Infinity
+  const reached = (s: Strand) => ({
+    lo: s.tA - s.length / 2,
+    hi: s.tB + s.length / 2,
+  })
+  for (const strand of strands.toSorted(
+    (a, b) => reached(a).lo - reached(b).lo,
+  )) {
+    const { lo, hi } = reached(strand)
+    if (lo < end) {
+      clusters.at(-1)!.push(strand)
+    } else {
+      clusters.push([strand])
+    }
+    end = Math.max(end, hi)
+  }
+  return clusters.flatMap(cluster =>
+    cluster.length > MOST_PLANNED
+      ? cluster.map(strand => ({ strand, stance: UPRIGHT }))
+      : planned(cluster, gap),
+  )
+}
+
+// The poses that together cost least, of those found from many starts: the loops
+// taken in one order after another, each to the pose that costs least beside
+// those before it, and then each pair of them to the two that cost least beside
+// the rest, until no pair can do better
+function planned(cluster: Strand[], gap: number): Placed[] {
+  const weighed = cluster
+    .toSorted((a, b) => b.length - a.length)
+    .map(strand => ({ strand, poses: posesOf(strand, gap) }))
+    .filter(({ poses }) => poses.length > 0)
+  const costs = weighed.map(({ poses, strand }, i) =>
+    weighed.slice(0, i).map(before => ({
+      width: poses.length,
+      share: strand.length / before.strand.length,
+      between: isBetween(strand, before.strand, gap),
+      known: new Float64Array(poses.length * before.poses.length).fill(-1),
+    })),
+  )
+  const cost = (i: number, a: number, j: number, b: number): number => {
+    if (i < j) {
+      return cost(j, b, i, a)
+    }
+    const { width, share, between, known } = costs[i]![j]!
+    const at = b * width + a
+    if (known[at]! < 0) {
+      known[at] = clash(
+        weighed[i]!.poses[a]!,
+        weighed[j]!.poses[b]!,
+        share,
+        between,
+      )
+    }
+    return known[at]!
+  }
+  let best = Infinity
+  let chosen = weighed.map(() => 0)
+  for (const order of ordersOf(weighed.length)) {
+    const found = settled(
+      weighed.map(({ poses, strand }) =>
+        poses.map(
+          ({ bend }) => (bend * strand.length) / weighed[0]!.strand.length,
+        ),
+      ),
+      order,
+      cost,
+    )
+    if (found.sum < best) {
+      best = found.sum
+      chosen = found.poses
+    }
+  }
+  return weighed.map(({ strand, poses }, i) => ({
+    strand,
+    stance: poses[chosen[i]!]!.stance,
+  }))
+}
+
+const isBetween = (inner: Strand, outer: Strand, gap: number) =>
+  inner.tA - outer.tA > gap && outer.tB - inner.tB > gap
+
+// Every order of `n` where they are few, and else that many of them
+function ordersOf(n: number) {
+  const orders = [Array.from({ length: n }, (_, i) => i)]
+  let all = 1
+  for (let k = 2; k <= n; k++) {
+    all *= k
+  }
+  const seen = new Set([orders[0]!.join(' ')])
+  let state = 1
+  for (let tried = 0; tried < 20 * MOST_STARTS; tried++) {
+    if (orders.length >= Math.min(all, MOST_STARTS)) {
+      break
+    }
+    const order = [...orders[0]!]
+    for (let k = n - 1; k > 0; k--) {
+      state = (Math.imul(state, 1103515245) + 12345) >>> 0
+      const swap = (state >>> 16) % (k + 1)
+      const held = order[k]!
+      order[k] = order[swap]!
+      order[swap] = held
+    }
+    const key = order.join(' ')
+    if (!seen.has(key)) {
+      seen.add(key)
+      orders.push(order)
+    }
+  }
+  return orders
+}
+
+const least = (sums: number[]) =>
+  sums.reduce((at, sum, i) => (sum < sums[at]! ? i : at), 0)
+
+function settled(
+  bends: number[][],
+  order: number[],
+  cost: (i: number, a: number, j: number, b: number) => number,
+) {
+  const poses = bends.map(() => -1)
+  // what each pose of loop `i` costs beside every loop placed but `apart`
+  const beside = (i: number, apart: number) =>
+    bends[i]!.map((bend, a) => {
+      let sum = bend
+      for (let j = 0; j < poses.length; j++) {
+        sum +=
+          j === i || j === apart || poses[j]! < 0 ? 0 : cost(i, a, j, poses[j]!)
+      }
+      return sum
+    })
+  for (const i of order) {
+    poses[i] = least(beside(i, -1))
+  }
+  for (let better = true, round = 0; better && round < bends.length; round++) {
+    better = false
+    for (let i = 1; i < bends.length; i++) {
+      for (let j = 0; j < i; j++) {
+        const one = beside(i, j)
+        const two = beside(j, i)
+        const floor = two[least(two)]!
+        let best =
+          one[poses[i]!]! +
+          two[poses[j]!]! +
+          cost(i, poses[i]!, j, poses[j]!) -
+          1e-9
+        one.forEach((alone, a) => {
+          for (let b = 0; b < two.length && alone + floor < best; b++) {
+            const apart = alone + two[b]!
+            const sum = apart < best ? apart + cost(i, a, j, b) : Infinity
+            if (sum < best) {
+              best = sum
+              poses[i] = a
+              poses[j] = b
+              better = true
+            }
+          }
+        })
+      }
+    }
+  }
+  const sum = poses.reduce(
+    (total, a, i) =>
+      poses
+        .slice(0, i)
+        .reduce((t, b, j) => t + cost(i, a, j, b), total + bends[i]![a]!),
+    0,
+  )
+  return { poses, sum }
 }
 
 class Placer {
@@ -767,22 +1066,34 @@ class Placer {
   private readonly ink: Ink
   private readonly fineInk: Ink
   private readonly laneGap: number
+  private readonly fineGap: number
+  private readonly leastLoop: number
   // the nodes placed, in order, what they ran into, and the small pieces to
   // place once the rest are
   private readonly placed: number[] = []
   private readonly later: { members: number[]; centre: Point }[] = []
   private met = NOTHING
   private trying = false
-  // how long a base of backbone is drawn, the links between its nodes included
+  // how long a base of backbone is drawn, the links between its nodes included,
+  // and the share of that a base of a loop is drawn at
   private readonly perBase: number
+  private share = 1
   readonly backbone: Curve
 
-  constructor(private readonly c: Chains) {
+  constructor(
+    private readonly c: Chains,
+    laneGap: number,
+    // how far up and down together the drawing may reach
+    private readonly room: number,
+    unitsPerPx: number,
+  ) {
     const { ids, first, count, per, seedX, seedY, backbone, link, bp } = c
     const N = ids.length
-    this.laneGap = Math.max(LANE_GAP, c.laneGap)
+    this.laneGap = laneGap
+    this.fineGap = Math.min(LANE_GAP, laneGap)
+    this.leastLoop = LEAST_LOOP_PX * unitsPerPx
     this.ink = new Ink(this.laneGap)
-    this.fineInk = this.laneGap > LANE_GAP ? new Ink(LANE_GAP) : this.ink
+    this.fineInk = this.fineGap < laneGap ? new Ink(this.fineGap) : this.ink
     this.points = Array.from({ length: N }, () => undefined)
     this.params = Array.from({ length: N }, () => undefined)
     this.curves = Array.from({ length: N }, () => undefined)
@@ -815,7 +1126,7 @@ class Placer {
       ],
       true,
     )
-    this.perBase = bases > 0 ? drawn / bases : 0
+    this.perBase = c.perBase ?? (bases > 0 ? drawn / bases : 0)
     for (let k = 0; k < N; k++) {
       const start = first[k]!
       if (backbone[start] === 0 || Number.isNaN(seedX[start])) {
@@ -873,15 +1184,20 @@ class Placer {
     }
     const byReach = (a: Item, b: Item) => a.reach - b.reach
     this.placeAll(arches.sort(byReach))
-    const planned = stances(hung, this.laneGap)
+    const risen = this.placed.reduce(
+      (top, k) => this.points[k]!.reduce((t, p) => Math.max(t, -p.y), top),
+      0,
+    )
+    this.fitTo(hung, risen)
+    const loopsFirst = stances(hung, this.laneGap)
       .map(p => ({ ...p, reach: reachOf(p.strand) }))
       .sort((a, b) => b.strand.length - a.strand.length)
     others.sort(byReach)
     this.placeBest([
       // a long loop first, and shorter ones where it leaves room
-      [...planned, ...others],
+      [...loopsFirst, ...others],
       // or what is narrow first, and wide ones round it
-      [...planned, ...others].sort(byReach),
+      [...loopsFirst, ...others].sort(byReach),
     ])
     small.sort((a, b) => a.length - b.length)
     for (const members of small) {
@@ -891,6 +1207,34 @@ class Placer {
     for (const { members, centre } of this.later) {
       this.placePiece(members, centre)
     }
+  }
+
+  // Every loop drawn at one share of its length, the largest at which the
+  // longest hangs in the room the arches leave
+  private fitTo(hung: Strand[], risen: number) {
+    if (this.room === Infinity) {
+      return
+    }
+    const most = (this.room - risen) / LOOP_DEPTH - this.leastLoop
+    const longest = hung.reduce((l, { bases }) => Math.max(l, bases), 0)
+    this.share = Math.min(1, Math.max(0, most) / (longest * this.perBase || 1))
+    for (const strand of hung) {
+      Object.assign(strand, this.sizeOf(strand))
+    }
+  }
+
+  // How long a way is drawn: where loops are to scale, as long as its bases of
+  // backbone and the least a loop needs, and else at its nodes' own lengths where
+  // those are longer. One too short to be seen keeps its own
+  private sizeOf({ bases, own }: Pick<Strand, 'bases' | 'own'>) {
+    const scaled = bases * this.perBase * this.share
+    const floor = this.leastLoop
+    const length = !this.c.toScale
+      ? Math.max(own, scaled)
+      : bases * this.perBase < this.laneGap / 2
+        ? Math.min(own, floor)
+        : scaled + floor
+    return { length, stretch: length / own }
   }
 
   // Places every piece in the order that leaves the fewest crossings: the ones
@@ -962,11 +1306,13 @@ class Placer {
   }
 
   private reachOfPiece(members: number[], anchors: Anchor[]) {
-    let drawn = 0
+    let own = 0
+    let bases = 0
     for (const k of members) {
-      drawn += this.drawn(k)
+      own += this.drawn(k)
+      bases += this.c.bp[k]!
     }
-    return Math.max(spanOf(anchors), drawn / 3)
+    return Math.max(spanOf(anchors), this.sizeOf({ bases, own }).length / 3)
   }
 
   // What hangs from a strand: the longest loops first, then narrow pieces
@@ -974,7 +1320,7 @@ class Placer {
   private placeRest(rest: number[][], centre: Point) {
     const subs = rest.map(members => {
       const span = spanOf(this.anchorsOf(members))
-      const drawn = members.reduce((s, k) => s + this.drawn(k), 0)
+      const drawn = 3 * this.reachOfPiece(members, [])
       return { members, span, drawn, loop: drawn > span }
     })
     subs.sort((a, b) =>
@@ -991,6 +1337,22 @@ class Placer {
         this.placePiece(members, centre)
       }
     }
+  }
+
+  extent() {
+    let minX = Infinity
+    let maxX = -Infinity
+    let minY = Infinity
+    let maxY = -Infinity
+    for (const pts of this.points) {
+      for (const { x, y } of pts ?? []) {
+        minX = Math.min(minX, x)
+        maxX = Math.max(maxX, x)
+        minY = Math.min(minY, y)
+        maxY = Math.max(maxY, y)
+      }
+    }
+    return { width: maxX - minX, height: maxY - minY }
   }
 
   write(X: Float64Array, Y: Float64Array) {
@@ -1033,7 +1395,7 @@ class Placer {
   // far than a few lanes a share of its reach
   private gapOf(strand: Strand) {
     return Math.max(
-      LANE_GAP,
+      this.fineGap,
       Math.min(reachOf(strand) * REACH_CLEAR, this.laneGap),
     )
   }
@@ -1282,12 +1644,12 @@ class Placer {
       this.loosePath(members, A.u, B.u)
     const own = this.spineLength(spine)
     const bases = spine.reduce((sum, { k }) => sum + this.c.bp[k]!, 0)
-    const length = Math.max(own, bases * this.perBase)
     const on = new Set(spine.map(({ k }) => k))
     return {
       spine,
-      stretch: length / own,
-      length,
+      bases,
+      own,
+      ...this.sizeOf({ bases, own }),
       tA: A.t,
       tB: B.t,
       rest: this.componentsOf(members.filter(k => !on.has(k))),
@@ -1398,8 +1760,7 @@ class Placer {
     return all
   }
 
-  // The ways a loop on the backbone could hang from it, the wanted one first,
-  // and last those that are longer
+  // The ways a loop on the backbone could hang from it, the wanted one first
   private onBackbone(strand: Strand, stance: Stance): Placing {
     const { length, tA, tB } = strand
     const frame = this.backbone
@@ -1413,10 +1774,7 @@ class Placer {
         home: 0,
         neck: LOOP_NECK,
       },
-      candidates: [
-        ...place(length, [stance, ...stancesFor(length, gap)]),
-        ...STRETCHES.flatMap(n => place(length + n * gap, [stance])),
-      ],
+      candidates: [...place(length, [stance, ...stancesFor(length, gap)])],
     }
   }
 
@@ -1455,12 +1813,9 @@ class Placer {
     return {
       // one that stands on its own legs may touch no part of the loop it is on
       stand: { frame, feet, home: Math.sign(y), neck: 2 * NECK },
-      candidates: [
-        ...stancesFor(length, gap).flatMap(way =>
-          [1, -1].flatMap(sign => place(sign, length, [way])),
-        ),
-        ...STRETCHES.flatMap(n => place(1, length + n * gap, [UPRIGHT])),
-      ],
+      candidates: stancesFor(length, gap).flatMap(way =>
+        [1, -1].flatMap(sign => place(sign, length, [way])),
+      ),
     }
   }
 
@@ -1591,7 +1946,7 @@ class Placer {
     const feet = [frame.pointAt(tA), frame.pointAt(tB)]
     const stand = { frame, feet, home, neck: NECK }
     const arches = (side: number) =>
-      depths(archDepth(c, gap), 12, gap).map(
+      depths(archDepth(c, gap, this.room), 12, gap).map(
         d => (step: number) =>
           mapFlat(frame, tA, side, arcFlat(c, archLength(c, d)), step),
       )
@@ -1617,7 +1972,7 @@ class Placer {
       this.layArch(strand, this.choose(arches(sign), stand, gap, ink), ink)
     } else {
       const bar = L - 2 * link * stretch
-      const d0 = archDepth(c - bar, gap)
+      const d0 = archDepth(c - bar, gap, this.room)
       const room = (c - bar) / 2
       const hang = (d: number, slide: number) => (step: number) =>
         fitted(
@@ -1668,6 +2023,8 @@ class Placer {
     const length = this.spineLength(spine)
     const strand: Strand = {
       spine,
+      bases: 0,
+      own: length,
       stretch: 1,
       length,
       tA: anchor.t,
@@ -1703,14 +2060,49 @@ class Placer {
   }
 }
 
-// Initial positions per point, NaN where the placement reached nothing.
+// Initial positions per point, NaN where the placement reached nothing. Lines
+// are kept apart for the size the drawing is shown at: at the pane's units a px
+// where it states them, and else at those its width gives the backbone, or its
+// height the whole drawing where that is smaller by a fifth or more
 export function stressPlacement(c: Chains) {
   const X = new Float64Array(c.n).fill(NaN)
   const Y = new Float64Array(c.n).fill(NaN)
-  if (Placer.hasBackbone(c)) {
-    const placer = new Placer(c)
-    placer.run()
-    placer.write(X, Y)
+  if (!Placer.hasBackbone(c)) {
+    return { X, Y }
   }
+  const { pane } = c
+  const stated = pane?.unitsPerPx
+  const place = (unitsPerPx: number) => {
+    const at = new Placer(
+      c,
+      pane ? pane.lanePx * unitsPerPx : LANE_GAP,
+      pane && stated !== undefined ? pane.height * unitsPerPx : Infinity,
+      unitsPerPx,
+    )
+    at.run()
+    return at
+  }
+  const alone = pane ? lengthOfBackbone(c) / pane.width : 0
+  let placer = place(stated ?? alone)
+  if (pane && stated === undefined) {
+    const { width, height } = placer.extent()
+    const whole = Math.max(width / pane.width, height / pane.height)
+    if (whole > REFITTED_FROM * alone) {
+      placer = place(whole)
+    }
+  }
+  placer.write(X, Y)
   return { X, Y }
+}
+
+function lengthOfBackbone({ backbone, seedX }: Chains) {
+  let min = Infinity
+  let max = -Infinity
+  for (let i = 0; i < seedX.length; i++) {
+    if (backbone[i] !== 0 && !Number.isNaN(seedX[i])) {
+      min = Math.min(min, seedX[i]!)
+      max = Math.max(max, seedX[i]!)
+    }
+  }
+  return max - min
 }

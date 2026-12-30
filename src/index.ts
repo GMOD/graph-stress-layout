@@ -8,5 +8,6 @@ export type {
   NodeSegment,
   StressEdge,
   StressNode,
+  StressPane,
   StressRequest,
 } from './types.ts'

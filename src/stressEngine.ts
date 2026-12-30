@@ -4,6 +4,7 @@ import type {
   LayoutResult,
   NodeSegment,
   StressNode,
+  StressPane,
   StressRequest,
 } from './types.ts'
 
@@ -91,8 +92,12 @@ export interface Chains {
   wt: Float64Array
   n: number
   link: number
-  // how far apart two lines are drawn to read as two
-  laneGap: number
+  // where the drawing is to be shown, and how many px apart two lines read as two
+  pane: StressPane | undefined
+  // how long a base of backbone is drawn, where the request places it itself
+  perBase: number | undefined
+  // whether a loop is drawn as long as its bases of backbone
+  toScale: boolean
 }
 
 export function num(value: unknown, fallback: number) {
@@ -116,10 +121,10 @@ export function chains(request: StressRequest): Chains {
   const first = new Int32Array(nodes.length)
   const count = new Int32Array(nodes.length)
   const per = new Float64Array(nodes.length)
-  const bp = Float64Array.from(nodes, node => node.length)
+  const bp = Float64Array.from(nodes, node => node.bp ?? node.length)
   let n = 0
   nodes.forEach((node, k) => {
-    const drawn = drawnLength(o, node.length)
+    const drawn = node.drawn ?? drawnLength(o, node.length)
     const steps = Math.max(1, Math.ceil(drawn / segment))
     first[k] = n
     count[k] = steps + 1
@@ -200,7 +205,9 @@ export function chains(request: StressRequest): Chains {
     wt,
     n,
     link,
-    laneGap: num(o.laneGap, 0),
+    pane: o.pane,
+    perBase: o.unitsPerBase,
+    toScale: o.loopsToScale === true,
   }
 }
 

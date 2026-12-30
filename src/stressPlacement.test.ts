@@ -444,7 +444,13 @@ function cutAtScale(
     ...ways,
     ...skips.map(([id, ...rest]): Way => [`${ROUTE_ID}${id}`, ...rest]),
   ])
-  request.options = { ...request.options, laneGap }
+  const across = reference.reduce((sum, [, length]) => sum + length, 0)
+  const pane = {
+    width: across,
+    height: 10 * across,
+    lanePx: laneGap,
+  }
+  request.options = { ...request.options, pane, loopsToScale: true }
   const { points } = placed(request)
   // each way from foot to foot, the nodes it leaves and enters included
   const path = ([id, , from, to]: Way) => [
@@ -503,10 +509,10 @@ test('an insertion hung from the first node of another at its base stands beside
   for (const loop of ways) {
     expect(crossings(loop, skips[0]!, 100)).toBe(0)
   }
-  // two of a size, side by side at one depth
+  // two of a size, side by side at about one depth
   const [once, again] = ways.map(loop => highest(loop))
-  expect(once! / again!).toBeGreaterThan(0.9)
-  expect(once! / again!).toBeLessThan(1.1)
+  expect(once! / again!).toBeGreaterThan(0.8)
+  expect(once! / again!).toBeLessThan(1.25)
 })
 
 test('a short insertion on the feet of a long one goes inside it, as RHD has', () => {
@@ -575,4 +581,47 @@ test('a loop runs from the backbone and back with no corner', () => {
     const turned = Math.abs(h - headings[i]!)
     expect(Math.min(turned, 2 * Math.PI - turned)).toBeLessThan(0.05)
   })
+})
+
+test('a loop of more bases is drawn longer, and one of a few no longer than it needs to be seen, whatever it hangs beside', () => {
+  const { ways } = cutAtScale(
+    [
+      ['left', 80_000],
+      ['mid', 6_000],
+      ['right', 40_000],
+    ],
+    [
+      ['small', 900, 'left', 'mid'],
+      ['long', 71_000, 'mid', 'right'],
+      ['short', 22_000, 'mid', 'right'],
+    ],
+    [],
+    300,
+  )
+  expectApart(ways)
+  const [small, long, short] = ways.map(length)
+  expect(small!).toBeLessThan(900 + 45)
+  expect(long! - short!).toBeGreaterThan(48_000)
+  expect(long! - short!).toBeLessThan(50_000)
+})
+
+test('on a scale the host states, loops come in to the height at one share of their length', () => {
+  const request = bubbles(
+    [
+      ['left', 40_000],
+      ['right', 40_000],
+    ],
+    [
+      ['long', 80_000, 'left', 'right'],
+      ['short', 40_000, 'left', 'right'],
+    ],
+  )
+  const pane = { width: 1000, height: 200, lanePx: 14, unitsPerPx: 80 }
+  request.options = { ...request.options, pane, loopsToScale: true }
+  const { points } = placed(request)
+  const [long, short] = [points('long'), points('short')]
+  expect(highest(long)).toBeLessThan(200 * 80)
+  expect(highest(short)).toBeLessThan(200 * 80)
+  const least = 40 * 80
+  expect((length(long) - least) / (length(short) - least)).toBeCloseTo(2, 1)
 })
