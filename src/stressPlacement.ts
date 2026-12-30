@@ -745,10 +745,51 @@ interface Pose {
   hi: number
   // what it keeps clear round it
   gap: number
+  runs: Run[]
 }
 
-// samples of a pose's line
+// Segments `from` to `to` of a pose's line and the box they are in, by which
+// what is out of reach of them all is passed over at once
+interface Run {
+  from: number
+  to: number
+  minX: number
+  maxX: number
+  minY: number
+  maxY: number
+}
+
+// samples of a pose's line, and how many segments a run of it has
 const POSE_POINTS = 36
+const RUN = 6
+
+function runsOf(line: Point[]) {
+  const runs: Run[] = []
+  for (let from = 1; from < line.length; from += RUN) {
+    const to = Math.min(from + RUN, line.length)
+    const run = {
+      from,
+      to,
+      minX: Infinity,
+      maxX: -Infinity,
+      minY: Infinity,
+      maxY: -Infinity,
+    }
+    for (let i = from - 1; i < to; i++) {
+      const { x, y } = line[i]!
+      run.minX = Math.min(run.minX, x)
+      run.maxX = Math.max(run.maxX, x)
+      run.minY = Math.min(run.minY, y)
+      run.maxY = Math.max(run.maxY, y)
+    }
+    runs.push(run)
+  }
+  return runs
+}
+
+// how near a run the point (x, y) could be, at the least
+const outOf = (run: Run, x: number, y: number) =>
+  Math.max(run.minX - x, x - run.maxX, run.minY - y, y - run.maxY)
 
 function posesOf(strand: Strand, lane: number): Pose[] {
   const { length, tA, tB } = strand
@@ -781,7 +822,7 @@ function posesOf(strand: Strand, lane: number): Pose[] {
         (1 - leg / LEG) ** 2 +
         (lean / LEAST_RISE) ** 2 +
         FLAT_LEG * (flat / (LEAST_RISE - EASY_RISE)) ** 2
-      return [{ stance, line, bend, lo, hi, gap }]
+      return [{ stance, line, bend, lo, hi, gap, runs: runsOf(line) }]
     })
     .sort((a, b) => a.bend - b.bend)
 }
@@ -805,25 +846,34 @@ function inside(p: Point, line: Point[]) {
 // How far short of the room its name needs beside it a loop comes: for one round
 // another, on its right, so that what they have to spare is in one place, and for
 // two alongside, where they come nearest past their feet
-function tightness(a: Point[], b: Point[], gap: number, nested: boolean) {
+function tightness(p: Pose, q: Pose, gap: number, nested: boolean) {
+  const a = p.line
+  const b = q.line
   if (nested) {
     const side = Math.abs(rightOf(a) - rightOf(b))
     return Math.max(0, 1 - side / (NAME_GAP * gap))
   }
   let least = NAME_GAP * gap
-  for (const p of a) {
-    const off = Math.min(
-      Math.hypot(p.x - a[0]!.x, p.y),
-      Math.hypot(p.x - a.at(-1)!.x, p.y),
-    )
-    if (off > LOOP_NECK * gap) {
-      for (let j = 1; j < b.length; j++) {
-        least = Math.min(least, fromSegment(p, b[j - 1]!, b[j]!))
+  for (const at of a) {
+    if (offFeet(at.x, at.y, a) > LOOP_NECK * gap) {
+      for (const run of q.runs) {
+        if (outOf(run, at.x, at.y) < least) {
+          for (let j = run.from; j < run.to; j++) {
+            least = Math.min(least, fromSegment(at, b[j - 1]!, b[j]!))
+          }
+        }
       }
     }
   }
   return 1 - least / (NAME_GAP * gap)
 }
+
+// how far (x, y) is from the nearer foot of a pose's line
+const offFeet = (x: number, y: number, line: Point[]) =>
+  Math.min(
+    Math.hypot(x - line[0]!.x, y),
+    Math.hypot(x - line[line.length - 1]!.x, y),
+  )
 
 const rightOf = (line: Point[]) =>
   line.reduce((most, { x }) => Math.max(most, x), -Infinity)
@@ -852,24 +902,32 @@ function clash(p: Pose, q: Pose, share: number, between: boolean) {
     if (highX < q.lo || lowX > q.hi) {
       continue
     }
-    const own = Math.min(
-      Math.hypot(midX - a[0]!.x, midY),
-      Math.hypot(midX - a.at(-1)!.x, midY),
-    )
+    const lowY = Math.min(from.y, to.y)
+    const highY = Math.max(from.y, to.y)
+    const mid = { x: midX, y: midY }
+    const free = offFeet(midX, midY, a) > LOOP_NECK * gap
     let closest = Infinity
-    for (let j = 1; j < b.length; j++) {
-      const c = b[j - 1]!
-      const d = b[j]!
+    for (const run of q.runs) {
       if (
-        Math.max(c.x, d.x) >= lowX &&
-        Math.min(c.x, d.x) <= highX &&
-        crosses(from, to, c, d) &&
-        depthOfCrossing(from, to, c, d) >= FOOT * gap
+        run.maxX >= lowX &&
+        run.minX <= highX &&
+        run.maxY >= lowY &&
+        run.minY <= highY
       ) {
-        crossings++
+        for (let j = run.from; j < run.to; j++) {
+          const c = b[j - 1]!
+          const d = b[j]!
+          crossings +=
+            crosses(from, to, c, d) &&
+            depthOfCrossing(from, to, c, d) >= FOOT * gap
+              ? 1
+              : 0
+        }
       }
-      if (own > LOOP_NECK * gap && closest > clear) {
-        closest = Math.min(closest, fromSegment({ x: midX, y: midY }, c, d))
+      if (free && closest > clear && outOf(run, midX, midY) < clear) {
+        for (let j = run.from; j < run.to; j++) {
+          closest = Math.min(closest, fromSegment(mid, b[j - 1]!, b[j]!))
+        }
       }
     }
     near += closest < clear ? 1 : 0
@@ -879,7 +937,7 @@ function clash(p: Pose, q: Pose, share: number, between: boolean) {
   return (
     crossings * 1e6 +
     near * 1e3 +
-    tightness(a, b, gap, nested) * (nested ? NAMELESS : 1) +
+    tightness(p, q, gap, nested) * (nested ? NAMELESS : 1) +
     (nested && !between ? NESTED * share ** 2 : 0)
   )
 }
