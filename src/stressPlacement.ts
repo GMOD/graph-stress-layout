@@ -60,11 +60,16 @@ const LEAST_LOOP_PX = 40
 // The stances loops near each other are weighed at together, how many loops at
 // most, and what one inside another counts for beside the lean and the narrowing
 // that would stand it alongside
-const PLAN_LEGS = [45, 38, 32, 26, 21, 17, 14].map(radians)
+const PLAN_LEGS = [45, 38, 32, 26, 21, 17, 14, 11].map(radians)
 const PLAN_LEANS = [
   0, 10, -10, 20, -20, 30, -30, 40, -40, 50, -50, 62, -62,
 ].map(radians)
 const MOST_PLANNED = 12
+// how far a leg may lean from upright at no cost, past which it lies along the
+// backbone and what is drawn on it is over what is drawn there, and what one at
+// the furthest counts for
+const EASY_RISE = radians(60)
+const FLAT_LEG = 3
 // what is clear by this much at a pose's few points is clear all along it
 const PLAN_CLEAR = 1.1
 // how many orders of taking them are tried
@@ -215,6 +220,12 @@ function turn(p: Point, q: Point, r: Point) {
 
 function crosses(a: Point, b: Point, c: Point, d: Point) {
   return turn(a, b, c) * turn(a, b, d) < 0 && turn(c, d, a) * turn(c, d, b) < 0
+}
+
+// how deep along `a`-`b` it meets the line through `c` and `d`
+function depthOfCrossing(a: Point, b: Point, c: Point, d: Point) {
+  const before = turn(c, d, a)
+  return a.y + ((b.y - a.y) * before) / (before - turn(c, d, b))
 }
 
 function fromSegment(p: Point, a: Point, b: Point) {
@@ -728,7 +739,7 @@ function loops(
 interface Pose {
   stance: Stance
   line: Point[]
-  // how far it leans and narrows from upright
+  // how far it leans and narrows from upright, and how flat a leg of it lies
   bend: number
   lo: number
   hi: number
@@ -749,23 +760,27 @@ function posesOf(strand: Strand, lane: number): Pose[] {
     .flatMap((stance): Pose[] => {
       const { leg, lean } = stance
       const upright = stance === UPRIGHT
-      const flat =
+      const shape =
         upright && length < ARC_MOST * c
           ? bowFlat(c, length, gap)
           : Math.abs(lean) + leg <= LEAST_RISE + 1e-9 &&
               (upright || circleOf(length, leg).radius >= gap)
             ? loopFlat(c, length, stance)
             : undefined
-      if (!flat) {
+      if (!shape) {
         return []
       }
       const line = Array.from({ length: POSE_POINTS + 1 }, (_, i) => {
-        const { u, v } = flat.at((flat.length * i) / POSE_POINTS)
+        const { u, v } = shape.at((shape.length * i) / POSE_POINTS)
         return { x: tA + u, y: v }
       })
       const lo = line.reduce((m, p) => Math.min(m, p.x), Infinity) - gap
       const hi = line.reduce((m, p) => Math.max(m, p.x), -Infinity) + gap
-      const bend = (1 - leg / LEG) ** 2 + (lean / LEAST_RISE) ** 2
+      const flat = Math.max(0, Math.abs(lean) + leg - EASY_RISE)
+      const bend =
+        (1 - leg / LEG) ** 2 +
+        (lean / LEAST_RISE) ** 2 +
+        FLAT_LEG * (flat / (LEAST_RISE - EASY_RISE)) ** 2
       return [{ stance, line, bend, lo, hi, gap }]
     })
     .sort((a, b) => a.bend - b.bend)
@@ -831,9 +846,6 @@ function clash(p: Pose, q: Pose, share: number, between: boolean) {
     const from = a[i - 1]!
     const to = a[i]!
     const midY = (from.y + to.y) / 2
-    if (midY < FOOT * gap) {
-      continue
-    }
     const midX = (from.x + to.x) / 2
     const lowX = Math.min(from.x, to.x)
     const highX = Math.max(from.x, to.x)
@@ -851,7 +863,8 @@ function clash(p: Pose, q: Pose, share: number, between: boolean) {
       if (
         Math.max(c.x, d.x) >= lowX &&
         Math.min(c.x, d.x) <= highX &&
-        crosses(from, to, c, d)
+        crosses(from, to, c, d) &&
+        depthOfCrossing(from, to, c, d) >= FOOT * gap
       ) {
         crossings++
       }

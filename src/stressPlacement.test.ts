@@ -548,6 +548,28 @@ test('five loops of a size on one foot stand side by side and none crosses anoth
   expectApart(ways)
 })
 
+// C4's loops left their foot 14 degrees off the backbone, the exons on them over
+// those on it, where there was room to hang lower
+test('of three loops on one foot none lies along the backbone, as C4 has', () => {
+  const { ways } = cutAtScale(
+    [
+      ['left', 60_000],
+      ['right', 60_000],
+    ],
+    ['a', 'b', 'c'].map((id): Way => [id, 30_000, 'left', 'right']),
+  )
+  expectApart(ways)
+  for (const loop of ways) {
+    for (const [foot, on] of [
+      [loop[0]!, loop[3]!],
+      [loop.at(-1)!, loop.at(-4)!],
+    ] as const) {
+      const off = Math.atan2(on.y - foot.y, Math.abs(on.x - foot.x))
+      expect((off * 180) / Math.PI).toBeGreaterThan(25)
+    }
+  }
+})
+
 test('a loop is as long as the same bases of a backbone cut into short nodes', () => {
   // 100 nodes of 1 bp each draw at 5 units and a link of 5
   const reference: [string, number][] = [
