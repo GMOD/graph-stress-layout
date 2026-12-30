@@ -60,11 +60,13 @@ const LEAST_LOOP_PX = 40
 // The stances loops near each other are weighed at together, how many loops at
 // most, and what one inside another counts for beside the lean and the narrowing
 // that would stand it alongside
-const PLAN_LEGS = [45, 38, 32, 26, 21, 17, 14, 11].map(radians)
+const PLAN_LEGS = [45, 38, 32, 26, 21, 17, 14].map(radians)
 const PLAN_LEANS = [
   0, 10, -10, 20, -20, 30, -30, 40, -40, 50, -50, 62, -62,
 ].map(radians)
 const MOST_PLANNED = 12
+// what is clear by this much at a pose's few points is clear all along it
+const PLAN_CLEAR = 1.1
 // how many orders of taking them are tried
 const MOST_STARTS = 60
 const NESTED = 3
@@ -786,12 +788,11 @@ function inside(p: Point, line: Point[]) {
 }
 
 // How far short of the room its name needs beside it a loop comes: for one round
-// another, on the side where it leaves the more, and for two alongside, where
-// they come nearest past their feet
+// another, on its right, so that what they have to spare is in one place, and for
+// two alongside, where they come nearest past their feet
 function tightness(a: Point[], b: Point[], gap: number, nested: boolean) {
   if (nested) {
-    const [p, q] = [across(a), across(b)]
-    const side = Math.max(Math.abs(p.lo - q.lo), Math.abs(p.hi - q.hi))
+    const side = Math.abs(rightOf(a) - rightOf(b))
     return Math.max(0, 1 - side / (NAME_GAP * gap))
   }
   let least = NAME_GAP * gap
@@ -809,15 +810,8 @@ function tightness(a: Point[], b: Point[], gap: number, nested: boolean) {
   return 1 - least / (NAME_GAP * gap)
 }
 
-function across(line: Point[]) {
-  let lo = Infinity
-  let hi = -Infinity
-  for (const { x } of line) {
-    lo = Math.min(lo, x)
-    hi = Math.max(hi, x)
-  }
-  return { lo, hi }
-}
+const rightOf = (line: Point[]) =>
+  line.reduce((most, { x }) => Math.max(most, x), -Infinity)
 
 // What two poses cost beside each other: most for a crossing, less for each
 // sample too near, and least for one inside the other, which leaves the less room
@@ -828,6 +822,7 @@ function clash(p: Pose, q: Pose, share: number, between: boolean) {
   if (p.hi < q.lo || q.hi < p.lo) {
     return 0
   }
+  const clear = PLAN_CLEAR * CLEAR * gap
   let crossings = 0
   let near = 0
   const a = p.line
@@ -860,11 +855,11 @@ function clash(p: Pose, q: Pose, share: number, between: boolean) {
       ) {
         crossings++
       }
-      if (own > LOOP_NECK * gap && closest > CLEAR * gap) {
+      if (own > LOOP_NECK * gap && closest > clear) {
         closest = Math.min(closest, fromSegment({ x: midX, y: midY }, c, d))
       }
     }
-    near += closest < CLEAR * gap ? 1 : 0
+    near += closest < clear ? 1 : 0
   }
   const middle = POSE_POINTS / 2
   const nested = inside(a[middle]!, b) || inside(b[middle]!, a)
