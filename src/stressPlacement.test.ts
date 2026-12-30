@@ -515,6 +515,31 @@ test('an insertion hung from the first node of another at its base stands beside
   expect(once! / again!).toBeLessThan(1.25)
 })
 
+// drawn at the least length a node has, that first node put the second insertion
+// two lanes down the leg of the first, whence it lay along the backbone
+test('and so it does where the first node is drawn long for its bases, as on a graph of few nodes', () => {
+  const request = bubbles(
+    [
+      ['left', 300],
+      ['right', 100],
+    ],
+    [
+      ['base', 5, 'left', 'once'],
+      ['once', 270, 'base', 'right'],
+      ['again', 270, 'base', 'once'],
+    ],
+  )
+  request.options = {
+    ...request.options,
+    pane: { width: 400, height: 400, lanePx: 12 },
+  }
+  const { points } = placed(request)
+  const [once, again] = ['once', 'again'].map(points)
+  expect(crossings(once!, again!, 30)).toBe(0)
+  expect(highest(again!) / highest(once!)).toBeGreaterThan(0.8)
+  expect(highest(again!) / highest(once!)).toBeLessThan(1.25)
+})
+
 test('a short insertion on the feet of a long one goes inside it, as RHD has', () => {
   const { ways } = cutAtScale(
     [

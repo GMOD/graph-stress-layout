@@ -39,6 +39,9 @@ const CLEAR = 0.7
 const NECK = 1
 const LOOP_NECK = 5
 const FOOT = 0.5
+// how near a loop's foot, in lane gaps, a node of it ends for what hangs there
+// to stand on the backbone beside it
+const AT_FOOT = 2.5
 // how much of its reach a piece keeps clear round it, up to a whole lane gap
 const REACH_CLEAR = 1 / 4
 const TIP_ANGLE = (25 * Math.PI) / 180
@@ -1726,7 +1729,7 @@ class Placer {
   // feet: a second insertion at one base that the graph hangs from the first
   // one's end nodes. Each stands on the backbone as the first does
   private besideIt(first: Strand): Strand[] {
-    const near = this.laneGap
+    const near = AT_FOOT * this.laneGap
     const strands = [first]
     // where on the backbone the ends of nodes near the strands' feet are
     const at = new Map<number, number>()
