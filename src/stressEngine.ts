@@ -116,6 +116,7 @@ export function chains(request: StressRequest): Chains {
   const { nodes, edges } = request.graph
   const o = request.options
   const segment = num(o.nodeSegmentLength, 1)
+  const most = num(o.maximumNodeSegments, Infinity)
   const link = num(o.edgeLength, 1)
   const ids = nodes.map(n => n.id)
   const first = new Int32Array(nodes.length)
@@ -125,7 +126,7 @@ export function chains(request: StressRequest): Chains {
   let n = 0
   nodes.forEach((node, k) => {
     const drawn = node.drawn ?? drawnLength(o, node.length)
-    const steps = Math.max(1, Math.ceil(drawn / segment))
+    const steps = Math.max(1, Math.min(most, Math.ceil(drawn / segment)))
     first[k] = n
     count[k] = steps + 1
     per[k] = drawn / steps

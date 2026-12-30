@@ -26,7 +26,8 @@ export interface StressEdge {
 // `options` carries the drawn scale (`nodeLengthPerMegabase`,
 // `minimumNodeLength`, `nodeSegmentLength`, `edgeLength`) and, unless
 // StressOptions says otherwise, `quality` (0-4), `seed` and
-// `componentSeparation`. `pane` is what an anchored drawing is laid out for.
+// `componentSeparation`. `maximumNodeSegments` is the most pieces one node is
+// laid in, however long it is drawn. `pane` is what an anchored drawing is laid out for.
 // `loopsToScale` draws a loop as long as its bases of backbone, however many
 // short nodes it is cut into, and `unitsPerBase` is how long a base of backbone
 // is where the request seeds it at its bases and not end to end.

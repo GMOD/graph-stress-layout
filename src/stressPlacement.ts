@@ -1245,7 +1245,9 @@ class Placer {
       } else if (strand && this.isArch(strand)) {
         arches.push({ members, reach })
       } else if (strand && this.isLoop(strand)) {
-        hung.push(...this.besideIt(strand))
+        for (const beside of this.besideIt(strand)) {
+          hung.push(beside)
+        }
       } else {
         others.push({ members, reach })
       }
@@ -1293,22 +1295,20 @@ class Placer {
 
   // How long a way is drawn: where loops are to scale, as long as its bases of
   // backbone and the least a loop needs, but its own length where it is too short
-  // to be seen, and else its nodes' own lengths. One of more bases than the
-  // backbone between its feet bows at least as deep as an arch over them, though
-  // its share is shorter than that gap: a 215 kb one over 33 kb lay along the bar
+  // to be seen, and else its nodes' own lengths. None bows less than an
+  // arch over the same gap, though its share is shorter than that: a 215 kb one
+  // over 33 kb lay along the bar
   private sizeOf({ bases, own, tA, tB }: Sized) {
-    const c = tB - tA
     const whole = bases * this.perBase
     const floor = this.leastLoop
+    const c = tB - tA
     const length = !this.c.toScale
       ? own
       : whole < this.laneGap / 2
         ? Math.min(own, floor)
         : Math.max(
             whole * this.share + floor,
-            whole > c
-              ? archLength(c, archDepth(c, this.laneGap, this.room))
-              : 0,
+            archLength(c, archDepth(c, this.laneGap, this.room)),
           )
     return { length, stretch: length / own }
   }
@@ -1844,7 +1844,9 @@ class Placer {
       this.params[k] = ts
       this.curves[k] = curve
       this.placed.push(k)
-      all.push(...pts)
+      for (const p of pts) {
+        all.push(p)
+      }
       t += step * (count[k]! - 1) + link * stretch
     }
     return all

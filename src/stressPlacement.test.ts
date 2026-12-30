@@ -693,3 +693,17 @@ test('a loop of more bases than the stretch it stands over bows as an arch does,
   expect(highest(over)).toBeGreaterThan(3 * 14 * 80)
   expect(highest(over)).toBeLessThan(300 * 80)
 })
+
+test('a node is laid in no more pieces than asked for, however long it is drawn', () => {
+  const request = bubbles(
+    [
+      ['left', 100_000],
+      ['right', 100_000],
+    ],
+    [['huge', 5_000_000, 'left', 'right']],
+  )
+  request.options = { ...request.options, maximumNodeSegments: 400 }
+  const { points } = placed(request)
+  expect(points('huge')).toHaveLength(401)
+  expect(points('left').length).toBeLessThanOrEqual(401)
+})
