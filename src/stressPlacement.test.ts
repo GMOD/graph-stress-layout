@@ -578,6 +578,7 @@ test('a loop is as long as the same bases of a backbone cut into short nodes', (
     ['right', 5_000],
   ]
   const request = bubbles(reference, [['ins', 4_000, 'left', 's0']])
+  request.options = { ...request.options, loopsToScale: true }
   const { points } = placed(request)
   const drawn = points('right').at(-1)!.x - points('left')[0]!.x
   const perBase = drawn / 11_000

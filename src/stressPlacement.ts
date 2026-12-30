@@ -1232,13 +1232,13 @@ class Placer {
   }
 
   // How long a way is drawn: where loops are to scale, as long as its bases of
-  // backbone and the least a loop needs, and else at its nodes' own lengths where
-  // those are longer. One too short to be seen keeps its own
+  // backbone and the least a loop needs, but its own length where it is too short
+  // to be seen, and else its nodes' own lengths
   private sizeOf({ bases, own }: Pick<Strand, 'bases' | 'own'>) {
     const scaled = bases * this.perBase * this.share
     const floor = this.leastLoop
     const length = !this.c.toScale
-      ? Math.max(own, scaled)
+      ? own
       : bases * this.perBase < this.laneGap / 2
         ? Math.min(own, floor)
         : scaled + floor
