@@ -11,7 +11,7 @@
     few bases can be seen. No loop is drawn longer to go round another
   - Up to twelve loops near one another are weighed together. The fewest
     crossings come first, then keeping apart, then standing side by side with
-    room for a name between
+    room for a name between and both legs at 30 degrees or more to the backbone
   - An allele near its gap's length follows an arch below the backbone, and a
     much shorter one hangs on its links
   - A piece takes the first of its possible places that crosses nothing, and
