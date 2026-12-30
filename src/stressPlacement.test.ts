@@ -673,3 +673,23 @@ test('on a scale the host states, loops come in to the height at one share of th
   const least = 40 * 80
   expect((length(long) - least) / (length(short) - least)).toBeCloseTo(2, 1)
 })
+
+test('a loop of more bases than the stretch it stands over bows as an arch does, however short its share, as chr7:102.5 Mb has', () => {
+  const request = bubbles(
+    [
+      ['left', 100_000],
+      ['mid', 33_000],
+      ['right', 200_000],
+    ],
+    [
+      ['over', 215_000, 'left', 'right'],
+      ['longest', 900_000, 'right', 'right'],
+    ],
+  )
+  const pane = { width: 1000, height: 300, lanePx: 14, unitsPerPx: 80 }
+  request.options = { ...request.options, pane, loopsToScale: true }
+  const over = placed(request).points('over')
+  // three lanes clear of the backbone, where it lay within one
+  expect(highest(over)).toBeGreaterThan(3 * 14 * 80)
+  expect(highest(over)).toBeLessThan(300 * 80)
+})

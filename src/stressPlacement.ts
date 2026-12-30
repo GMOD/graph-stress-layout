@@ -150,6 +150,8 @@ interface Strand {
   rest: number[][]
 }
 
+type Sized = Pick<Strand, 'bases' | 'own' | 'tA' | 'tB'>
+
 // A piece to be placed: off the backbone a loop with the stance it best takes,
 // or any other
 type Item =
@@ -1291,15 +1293,23 @@ class Placer {
 
   // How long a way is drawn: where loops are to scale, as long as its bases of
   // backbone and the least a loop needs, but its own length where it is too short
-  // to be seen, and else its nodes' own lengths
-  private sizeOf({ bases, own }: Pick<Strand, 'bases' | 'own'>) {
-    const scaled = bases * this.perBase * this.share
+  // to be seen, and else its nodes' own lengths. One of more bases than the
+  // backbone between its feet bows at least as deep as an arch over them, though
+  // its share is shorter than that gap: a 215 kb one over 33 kb lay along the bar
+  private sizeOf({ bases, own, tA, tB }: Sized) {
+    const c = tB - tA
+    const whole = bases * this.perBase
     const floor = this.leastLoop
     const length = !this.c.toScale
       ? own
-      : bases * this.perBase < this.laneGap / 2
+      : whole < this.laneGap / 2
         ? Math.min(own, floor)
-        : scaled + floor
+        : Math.max(
+            whole * this.share + floor,
+            whole > c
+              ? archLength(c, archDepth(c, this.laneGap, this.room))
+              : 0,
+          )
     return { length, stretch: length / own }
   }
 
@@ -1378,7 +1388,9 @@ class Placer {
       own += this.drawn(k)
       bases += this.c.bp[k]!
     }
-    return Math.max(spanOf(anchors), this.sizeOf({ bases, own }).length / 3)
+    const span = spanOf(anchors)
+    const { length } = this.sizeOf({ bases, own, tA: 0, tB: span })
+    return Math.max(span, length / 3)
   }
 
   // What hangs from a strand: the longest loops first, then narrow pieces
@@ -1719,7 +1731,7 @@ class Placer {
       spine,
       bases,
       own,
-      ...this.sizeOf({ bases, own }),
+      ...this.sizeOf({ bases, own, tA: A.t, tB: B.t }),
       tA: A.t,
       tB: B.t,
       rest: this.componentsOf(members.filter(k => !on.has(k))),
