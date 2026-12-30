@@ -1448,7 +1448,8 @@ class Placer {
         : loops(frame, tA, sign, tB - tA, L, gap, ways)
     const y = centroidOf(curve.pts).y
     return {
-      stand: { frame: curve, feet, home: Math.sign(y), neck: NECK },
+      // one that stands on its own legs may touch no part of the loop it is on
+      stand: { frame, feet, home: Math.sign(y), neck: 2 * NECK },
       candidates: [
         ...STANCES.flatMap(way =>
           [1, -1].flatMap(sign => place(sign, length, [way])),
