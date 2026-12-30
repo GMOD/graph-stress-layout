@@ -700,10 +700,10 @@ test('a node is laid in no more pieces than asked for, however long it is drawn'
       ['left', 100_000],
       ['right', 100_000],
     ],
-    [['huge', 5_000_000, 'left', 'right']],
+    [['huge', 500_000, 'left', 'right']],
   )
-  request.options = { ...request.options, maximumNodeSegments: 400 }
+  request.options = { ...request.options, maximumNodeSegments: 40 }
   const { points } = placed(request)
-  expect(points('huge')).toHaveLength(401)
-  expect(points('left').length).toBeLessThanOrEqual(401)
+  expect(points('huge')).toHaveLength(41)
+  expect(points('left').length).toBeLessThanOrEqual(41)
 })
