@@ -71,7 +71,7 @@ const polylineLength = (points: { x: number; y: number }[]) =>
     0,
   )
 
-test('an anchored graph keeps its placement: the backbone exactly straight, the insertion hanging below it at its own length between its anchors', () => {
+test('an anchored graph keeps its placement: the backbone exactly straight, the insertion hanging below it as long as 400 bp of it between its anchors', () => {
   const { nodePositions } = stressLayout(seedBackbone(anchored()))
   for (const id of ['v1', 'v2', 'v3']) {
     for (const p of nodePositions[id]!) {
@@ -88,8 +88,9 @@ test('an anchored graph keeps its placement: the backbone exactly straight, the 
   for (const p of ins) {
     expect(p.y).toBeGreaterThanOrEqual(0)
   }
-  expect(polylineLength(ins) / 400).toBeGreaterThan(0.98)
-  expect(polylineLength(ins) / 400).toBeLessThan(1.02)
+  // 315 units draw the backbone's 300 bp and their links
+  expect((polylineLength(ins) + 10) / 420).toBeGreaterThan(0.98)
+  expect((polylineLength(ins) + 10) / 420).toBeLessThan(1.02)
 })
 
 test('a graph with no backbone lays out from a random start, the same way twice', () => {

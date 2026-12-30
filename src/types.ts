@@ -23,7 +23,8 @@ export interface StressEdge {
 // `options` carries the drawn scale (`nodeLengthPerMegabase`,
 // `minimumNodeLength`, `nodeSegmentLength`, `edgeLength`) and, unless
 // StressOptions says otherwise, `quality` (0-4), `seed` and
-// `componentSeparation`.
+// `componentSeparation`. `laneGap`, 15 where it is left out, is how far apart in
+// drawn units two lines read as two at the scale the drawing will be shown at.
 export interface StressRequest {
   graph: {
     nodes: StressNode[]

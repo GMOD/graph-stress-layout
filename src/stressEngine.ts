@@ -74,6 +74,8 @@ export interface Chains {
   first: Int32Array
   count: Int32Array
   per: Float64Array
+  // each node's length as the request states it
+  bp: Float64Array
   // links out of each chain's start (0) and end (1), as the chain and side
   // they enter
   links: [number, Side][][][]
@@ -89,6 +91,8 @@ export interface Chains {
   wt: Float64Array
   n: number
   link: number
+  // how far apart two lines are drawn to read as two
+  laneGap: number
 }
 
 export function num(value: unknown, fallback: number) {
@@ -112,6 +116,7 @@ export function chains(request: StressRequest): Chains {
   const first = new Int32Array(nodes.length)
   const count = new Int32Array(nodes.length)
   const per = new Float64Array(nodes.length)
+  const bp = Float64Array.from(nodes, node => node.length)
   let n = 0
   nodes.forEach((node, k) => {
     const drawn = drawnLength(o, node.length)
@@ -183,6 +188,7 @@ export function chains(request: StressRequest): Chains {
     first,
     count,
     per,
+    bp,
     links,
     chainOf,
     indexOf,
@@ -194,6 +200,7 @@ export function chains(request: StressRequest): Chains {
     wt,
     n,
     link,
+    laneGap: num(o.laneGap, 0),
   }
 }
 
@@ -456,12 +463,12 @@ export function stressLayout(
     }
   }
 
-  // each chain's interior points smoothed, so a node reads as one curve, then
-  // spaced evenly along it at its drawn length
+  // each interior point of a chain the schedule drew smoothed, so a node reads
+  // as one curve, then spaced evenly along it at its drawn length
   for (let k = 0; k < count.length; k++) {
     const a = first[k]!
     const m = count[k]!
-    if (m < 3) {
+    if (m < 3 || drawn[comp[a]!]!) {
       continue
     }
     for (let s = 0; s < SMOOTH_PASSES; s++) {

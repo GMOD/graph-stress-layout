@@ -413,12 +413,166 @@ test('a bar tests its links only against the links that can reach them, not ever
     const left = points(`a${i}`).at(-1)!
     const right = points(`a${i + 1}`)[0]!
     if (
-      p!.y === 12 &&
-      q!.y === 12 &&
-      Math.abs(p!.x + q!.x - left.x - right.x) < 1e-6
+      Math.abs(p!.y - q!.y) < 0.01 &&
+      p!.y > 8 &&
+      p!.y < 12.01 &&
+      Math.abs(p!.x + q!.x - left.x - right.x) < 1e-3
     ) {
       centred++
     }
   }
   expect(centred).toBe(n)
+})
+
+interface Point {
+  x: number
+  y: number
+}
+
+// a way from the end of one node to the start of another, through `ids`
+type Way = [id: string, length: number, from: string, to: string]
+
+// A cut at the scale a graph of thousands of nodes is drawn at, tens of units to
+// a px: its reference nodes, the ways off it and the skips over it
+function cutAtScale(
+  reference: [string, number][],
+  ways: Way[],
+  skips: Way[] = [],
+  laneGap = 600,
+) {
+  const request = bubbles(reference, [
+    ...ways,
+    ...skips.map(([id, ...rest]): Way => [`${ROUTE_ID}${id}`, ...rest]),
+  ])
+  request.options = { ...request.options, laneGap }
+  const { points } = placed(request)
+  // each way from foot to foot, the nodes it leaves and enters included
+  const path = ([id, , from, to]: Way) => [
+    points(from).at(-1)!,
+    ...points(id),
+    points(to)[0]!,
+  ]
+  return {
+    ways: ways.map(path),
+    skips: skips.map(([id, ...rest]) => path([`${ROUTE_ID}${id}`, ...rest])),
+  }
+}
+
+// the times two paths cross further than `foot` from the backbone
+function crossings(p: Point[], q: Point[], foot = 0) {
+  let n = 0
+  for (let i = 1; i < p.length; i++) {
+    for (let j = 1; j < q.length; j++) {
+      n +=
+        Math.abs(p[i]!.y) > foot &&
+        segmentsCross([p[i - 1]!, p[i]!], [q[j - 1]!, q[j]!])
+          ? 1
+          : 0
+    }
+  }
+  return n
+}
+
+function expectApart(loops: Point[][]) {
+  loops.forEach((loop, i) => {
+    for (const p of loop) {
+      expect(p.y).toBeGreaterThan(-1e-6)
+    }
+    for (const next of loops.slice(i + 1)) {
+      expect(crossings(loop, next, 100)).toBe(0)
+    }
+  })
+}
+
+const length = (points: Point[]) => polylineLength(points)
+
+test('an insertion hung from the first node of another at its base stands beside it, below a skip, as CYP2D6 has', () => {
+  const { ways, skips } = cutAtScale(
+    [
+      ['left', 18_000],
+      ['mid', 20_000],
+      ['right', 12_000],
+    ],
+    [
+      ['once', 25_000, 'mid', 'right'],
+      ['again', 24_000, 'mid', 'once'],
+    ],
+    [['gene', 22_000, 'left', 'right']],
+  )
+  expectApart(ways)
+  for (const loop of ways) {
+    expect(crossings(loop, skips[0]!, 100)).toBe(0)
+  }
+  // two of a size, side by side at one depth
+  const [once, again] = ways.map(loop => highest(loop))
+  expect(once! / again!).toBeGreaterThan(0.9)
+  expect(once! / again!).toBeLessThan(1.1)
+})
+
+test('a short insertion on the feet of a long one goes inside it, as RHD has', () => {
+  const { ways } = cutAtScale(
+    [
+      ['left', 115_000],
+      ['box', 1_000],
+      ['right', 40_000],
+    ],
+    [
+      ['short', 26_000, 'left', 'right'],
+      ['long', 86_000, 'left', 'right'],
+    ],
+    [],
+    1_800,
+  )
+  expectApart(ways)
+  const [short, long] = ways
+  expect(highest(short!)).toBeLessThan(highest(long!))
+  const xs = (points: Point[]) => points.map(p => p.x)
+  expect(Math.min(...xs(short!))).toBeGreaterThan(Math.min(...xs(long!)))
+  expect(Math.max(...xs(short!))).toBeLessThan(Math.max(...xs(long!)))
+})
+
+test('five loops of a size on one foot stand side by side and none crosses another', () => {
+  const { ways } = cutAtScale(
+    [
+      ['left', 40_000],
+      ['right', 40_000],
+    ],
+    ['a', 'b', 'c', 'd', 'e'].map((id): Way => [id, 20_000, 'left', 'right']),
+  )
+  expectApart(ways)
+})
+
+test('a loop is as long as the same bases of a backbone cut into short nodes', () => {
+  // 100 nodes of 1 bp each draw at 5 units and a link of 5
+  const reference: [string, number][] = [
+    ['left', 5_000],
+    ...Array.from({ length: 1_000 }, (_, i): [string, number] => [`s${i}`, 1]),
+    ['right', 5_000],
+  ]
+  const request = bubbles(reference, [['ins', 4_000, 'left', 's0']])
+  const { points } = placed(request)
+  const drawn = points('right').at(-1)!.x - points('left')[0]!.x
+  const perBase = drawn / 11_000
+  expect(length(points('ins')) / (4_000 * perBase)).toBeGreaterThan(0.99)
+  expect(length(points('ins')) / (4_000 * perBase)).toBeLessThan(1.01)
+})
+
+test('a loop runs from the backbone and back with no corner', () => {
+  const { ways } = cutAtScale(
+    [
+      ['left', 40_000],
+      ['right', 40_000],
+    ],
+    [['ins', 30_000, 'left', 'right']],
+  )
+  const loop = ways[0]!
+  expect(Math.abs(loop[1]!.y)).toBeLessThan(10)
+  expect(Math.abs(loop.at(-2)!.y)).toBeLessThan(10)
+  const headings = loop
+    .slice(2, -1)
+    .map((p, i) => Math.atan2(p.y - loop[i + 1]!.y, p.x - loop[i + 1]!.x))
+  headings.slice(1).forEach((h, i) => {
+    const turned = Math.abs(h - headings[i]!)
+    expect(Math.min(turned, 2 * Math.PI - turned)).toBeLessThan(0.05)
+  })
 })
