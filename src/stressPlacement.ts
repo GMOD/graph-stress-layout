@@ -1295,9 +1295,10 @@ class Placer {
 
   // How long a way is drawn: where loops are to scale, as long as its bases of
   // backbone and the least a loop needs, but its own length where it is too short
-  // to be seen, and else its nodes' own lengths. None bows less than an
-  // arch over the same gap, though its share is shorter than that: a 215 kb one
-  // over 33 kb lay along the bar
+  // to be seen, and else its nodes' own lengths. Its share takes none
+  // under the length of an arch over its gap, or its own to scale where that is
+  // less: a 215 kb one over 33 kb came in shorter than the gap and lay along
+  // the bar
   private sizeOf({ bases, own, tA, tB }: Sized) {
     const whole = bases * this.perBase
     const floor = this.leastLoop
@@ -1308,7 +1309,10 @@ class Placer {
         ? Math.min(own, floor)
         : Math.max(
             whole * this.share + floor,
-            archLength(c, archDepth(c, this.laneGap, this.room)),
+            Math.min(
+              whole,
+              archLength(c, archDepth(c, this.laneGap, this.room)),
+            ),
           )
     return { length, stretch: length / own }
   }
