@@ -1,3 +1,43 @@
+## [2.0.0](https://github.com/GMOD/graph-stress-layout/compare/v1.1.0...v2.0.0) (2026-12-30)
+
+### Bug Fixes
+
+- A loop of more bases than the backbone under it bows at least as deep as an arch over the same gap ([aa6ca26](https://github.com/GMOD/graph-stress-layout/commit/aa6ca26d1400013c87c10370e1d0979c8cec0314))
+- A node is laid in no more pieces than asked for, and every wide loop bows as an arch does ([2f3465e](https://github.com/GMOD/graph-stress-layout/commit/2f3465e768e74c367e5d58e1db7086bd9fcb4d77))
+- Drawn at its share, no loop comes in under an arch over its gap or its own length to scale ([8885009](https://github.com/GMOD/graph-stress-layout/commit/888500928b9a444b2a16da194f23e1944269561e))
+
+### Documentation
+
+- The least angle a loop's legs stand at ([b77ca84](https://github.com/GMOD/graph-stress-layout/commit/b77ca84be7febb33f29b7136deadf456bac4d5db))
+
+### Other Changes
+
+- Update cites ([55e265c](https://github.com/GMOD/graph-stress-layout/commit/55e265c87e97ee20e887832464f1508f83da4778))
+- Link BandageJS at GMOD/BandageJS, where the repository moved ([b4953ad](https://github.com/GMOD/graph-stress-layout/commit/b4953ad5308c30b78b998a03379697460a9e16b0))
+- Format the README, which failed the format check since the cite update ([ad46514](https://github.com/GMOD/graph-stress-layout/commit/ad46514bd660bfcc737a1ec9579c064593b1b76c))
+- Link the Pangenomes section of jbrowse.org's tutorials in place of a hand-picked few HPRC tutorials ([ad3acc9](https://github.com/GMOD/graph-stress-layout/commit/ad3acc90e7a7b5b265c6fef39f22044d4575d563))
+- Simplify the README: placement, the stress layout and references moved to docs/how-it-works.md ([49e5427](https://github.com/GMOD/graph-stress-layout/commit/49e5427c561ae65963b3519e50ff6ee3123aad46))
+- Format with the oxfmt config the GMOD graph repos share: oxfmt 0.81.0, prose wrapped at 80, imports sorted with scripts left as written ([b7f8f3b](https://github.com/GMOD/graph-stress-layout/commit/b7f8f3b571f723386fc0ffacfc6c4ead27f6a1f5))
+- Release notes from git-cliff, as bandage-core writes them: pnpm version prepends the version's CHANGELOG.md section, which the GitHub release carries in place of GitHub's generated notes. CHANGELOG.md is filled in for every earlier tag, and commits that touch only agent-docs are left out ([eb64970](https://github.com/GMOD/graph-stress-layout/commit/eb64970effaabbf38c015093e216a3bebe99276b))
+- Drop the Unreleased section from CHANGELOG.md, which pnpm version would leave under each new release's section ([26dbdc4](https://github.com/GMOD/graph-stress-layout/commit/26dbdc4c3d6e479523f09a2e46a6423cdac6960d))
+- The README links panbandage at GMOD/panbandage, where it linked cmdcolin/BandageJS ([cf46209](https://github.com/GMOD/graph-stress-layout/commit/cf46209bac9307f20c74df202e722c5686d2d07e))
+- An edgeLength or minimumNodeLength of 0 laid every point out as NaN; the schedule now takes its smallest length from the lengths above 0 ([7899fb7](https://github.com/GMOD/graph-stress-layout/commit/7899fb7891ffb367ab4f3b379a80dcb2e800999b))
+- A quality between two levels, such as 1.5, threw a TypeError; it now takes the nearer level ([48e496a](https://github.com/GMOD/graph-stress-layout/commit/48e496a0c902811d83d7067f70f5310422e613dd))
+- Loops hang below the backbone, clear of the arches and of each other, and are as long as the same bases of it ([e5c21c6](https://github.com/GMOD/graph-stress-layout/commit/e5c21c6dbf5d3803e25f7e45a8a963920c42d34f))
+- A loop standing on another keeps off the far side of it ([3a2dd3d](https://github.com/GMOD/graph-stress-layout/commit/3a2dd3d812908c284801a5506efbdec76e18e84c))
+- A loop is not closed so narrow that its legs lie on each other ([4661022](https://github.com/GMOD/graph-stress-layout/commit/4661022c097dd2298b6dce3d109e3cc1b7c0a514))
+- Loops near one another are weighed together, for the px they are shown at ([6215cce](https://github.com/GMOD/graph-stress-layout/commit/6215cce862c97d03087e523cf441c432aa20f179))
+- Loop placement, unfinished when its builder stopped ([b3e1bbb](https://github.com/GMOD/graph-stress-layout/commit/b3e1bbbe8ecb72940470f095874845bfac19f2d6))
+- A loop's legs stand 30 degrees or more off the backbone where that costs no crossing ([04a553f](https://github.com/GMOD/graph-stress-layout/commit/04a553fd1c140102fd8c3dcdabda8912b1eb36af))
+- A loop keeps its nodes' own drawn length unless loopsToScale is asked for ([5236240](https://github.com/GMOD/graph-stress-layout/commit/5236240cbe08ab545468df4fcbf282af768ce150))
+- Weighing loops against each other passes over the stretches out of reach ([9c1dbd6](https://github.com/GMOD/graph-stress-layout/commit/9c1dbd6851cd270bf410c021db24ba45c442d8cd))
+- A second insertion stands on the backbone beside the first where a short node, drawn long, is between their feet ([3c4c355](https://github.com/GMOD/graph-stress-layout/commit/3c4c35568a26e847e924069990deda6180dab4f2))
+- Whether a second insertion is at the first's foot goes by the bases between them, not by how long a short node is drawn ([5d78572](https://github.com/GMOD/graph-stress-layout/commit/5d785728dd258bee1233268a7c09d1184622f28c))
+
+### Tests
+
+- The cap on a node's pieces is held on a loop quick to lay ([7475141](https://github.com/GMOD/graph-stress-layout/commit/74751411c5160d113b727f154ee631f7b914f0b8))
+
 ## [1.1.0](https://github.com/GMOD/graph-stress-layout/compare/v1.0.0...v1.1.0) (2026-11-22)
 
 ### Other Changes
