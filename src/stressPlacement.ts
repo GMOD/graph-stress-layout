@@ -39,9 +39,6 @@ const CLEAR = 0.7
 const NECK = 1
 const LOOP_NECK = 5
 const FOOT = 0.5
-// how near a loop's foot, in lane gaps, a node of it ends for what hangs there
-// to stand on the backbone beside it
-const AT_FOOT = 2.5
 // how much of its reach a piece keeps clear round it, up to a whole lane gap
 const REACH_CLEAR = 1 / 4
 const TIP_ANGLE = (25 * Math.PI) / 180
@@ -1434,6 +1431,10 @@ class Placer {
     })
   }
 
+  private toScale(k: number) {
+    return this.c.bp[k]! * this.perBase
+  }
+
   private drawn(k: number) {
     return this.c.per[k]! * (this.c.count[k]! - 1)
   }
@@ -1729,25 +1730,33 @@ class Placer {
   // feet: a second insertion at one base that the graph hangs from the first
   // one's end nodes. Each stands on the backbone as the first does
   private besideIt(first: Strand): Strand[] {
-    const near = AT_FOOT * this.laneGap
+    const near = this.laneGap
     const strands = [first]
     // where on the backbone the ends of nodes near the strands' feet are
     const at = new Map<number, number>()
     for (const strand of strands) {
       let d = strand.stretch * this.c.link
+      // by its bases, which a short node drawn long is no further from a foot for
+      let b = 0
+      const bases = strand.spine.reduce(
+        (sum, { k }) => sum + this.toScale(k),
+        0,
+      )
       for (const { k, enter } of strand.spine) {
         const end = d + strand.stretch * this.drawn(k)
-        for (const [side, along] of [
-          [enter, d],
-          [other(enter), end],
+        const past = b + this.toScale(k)
+        for (const [side, along, based] of [
+          [enter, d, b],
+          [other(enter), end, past],
         ] as const) {
-          if (along < near) {
+          if (Math.min(along, based) < near) {
             at.set(sideKey(k, side), strand.tA)
-          } else if (strand.length - along < near) {
+          } else if (Math.min(strand.length - along, bases - based) < near) {
             at.set(sideKey(k, side), strand.tB)
           }
         }
         d = end + strand.stretch * this.c.link
+        b = past
       }
       strand.rest = strand.rest.filter(members => {
         const beside = this.standsOn(members, at, strand)
