@@ -715,7 +715,7 @@ function onRuler(
   cuts: number[],
   skips: [id: string, from: number, to: number][],
   inserted: [id: string, length: number][] = [],
-  links: [from: string, to: string][] = [],
+  links: [from: string, to: string, toStrand?: '-'][] = [],
 ) {
   const starts = [0, ...cuts]
   const reference = starts.map((start, i) => ({
@@ -744,7 +744,12 @@ function onRuler(
       ],
       edges: [
         ...cuts.map(at => ({ from: before(at), to: String(at) })),
-        ...links.map(([from, to]) => ({ from, to })),
+        ...links.map(([from, to, toStrand = '+' as const]) => ({
+          from,
+          to,
+          fromStrand: '+' as const,
+          toStrand,
+        })),
         ...skips.flatMap(([id, a, b]) => [
           { from: before(a), to: ROUTE_ID + id },
           { from: ROUTE_ID + id, to: String(b) },
@@ -833,4 +838,147 @@ test('a short skip that nearly fills one a little longer stands clear over it', 
     ],
   )
   expect(top('short')).toBeGreaterThan(top('longer') + 14)
+})
+
+test('a loop stands where the way through it of most bases does, and a way into it from elsewhere moves neither foot, as ASIP has', () => {
+  const { points } = onRuler(
+    [500, 581],
+    [],
+    [
+      ['head', 68],
+      ['rest', 1464],
+    ],
+    [
+      ['500', 'head'],
+      ['head', 'rest'],
+      ['0', 'rest'],
+      ['rest', '581'],
+    ],
+  )
+  const [head, rest] = [points('head'), points('rest')]
+  expect(head[0]!.x).toBeCloseTo(581, 0)
+  expect(rest.at(-1)!.x).toBeCloseTo(581, 0)
+  // and the loop goes on from one to the other, away from the backbone
+  const [end, start] = [head.at(-1)!, rest[0]!]
+  expect(Math.hypot(end.x - start.x, end.y - start.y)).toBeLessThan(4)
+  expect(start.y).toBeGreaterThan(5)
+})
+
+test('of two ways of as many bases a loop stands on the feet further apart', () => {
+  const { points } = onRuler(
+    [500, 581],
+    [],
+    [['ins', 1464]],
+    [
+      ['0', 'ins'],
+      ['500', 'ins'],
+      ['ins', '581'],
+    ],
+  )
+  expect(points('ins')[0]!.x).toBeCloseTo(500, -1)
+  expect(points('ins').at(-1)!.x).toBeCloseTo(581, -1)
+})
+
+test('of four ways into a loop the longest is its foot, a way being as long as the one of fewest nodes', () => {
+  const { points } = onRuler(
+    [500, 540, 560, 581, 620],
+    [],
+    [
+      ['least', 50],
+      ['long', 300],
+      ['short', 100],
+      ['detour', 600],
+      ['rest', 1000],
+    ],
+    [
+      ['540', 'least'],
+      ['least', 'rest'],
+      ['500', 'long'],
+      ['long', 'rest'],
+      ['560', 'short'],
+      ['short', 'rest'],
+      ['short', 'detour'],
+      ['detour', 'rest'],
+      ['0', 'rest'],
+      ['rest', '620'],
+    ],
+  )
+  // the loop is well down its first leg where the longest way in ends
+  expect(points('long')[0]!.x).toBeCloseTo(540, -1)
+  expect(points('long').at(-1)!.y).toBeGreaterThan(60)
+  expect(points('rest')[0]!.y).toBeGreaterThan(60)
+})
+
+test('a way that comes back to the backbone and leaves it again is not one through a loop', () => {
+  const { points } = onRuler(
+    [500, 540, 581],
+    [],
+    [
+      ['p', 1000],
+      ['q', 1000],
+      ['r', 100],
+    ],
+    [
+      ['0', 'p'],
+      ['p', 'r'],
+      ['r', '581'],
+      ['p', '500'],
+      ['500', 'q'],
+      ['q', '540'],
+      ['q', 'r'],
+    ],
+  )
+  const last = points('r').at(-1)!
+  expect(Math.hypot(last.x - 581, last.y)).toBeLessThan(4)
+})
+
+test('a way that turns back through a node it came by is not one through a loop', () => {
+  // h, g and back out of h as it was entered, as where an inversion joins them
+  const { points } = onRuler(
+    [500, 540, 581],
+    [],
+    [
+      ['h+', 1000],
+      ['g+', 300],
+      ['out', 100],
+    ],
+    [
+      ['0', 'h+'],
+      ['500', 'h+'],
+      ['h+', 'g+'],
+      ['g+', 'h+', '-'],
+      ['h+', 'out'],
+      ['out', '581'],
+    ],
+  )
+  expect(points('h+')[0]!.x).toBeCloseTo(500, -1)
+  expect(points('out').at(-1)!.x).toBeCloseTo(581, -1)
+  expect(length(points('h+')) / length(points('out'))).toBeCloseTo(10, -1)
+})
+
+test('a way is as long as it is drawn, though read from its other foot it would go round by more bases', () => {
+  const { points } = onRuler(
+    [500, 540, 581],
+    [],
+    [
+      ['q', 250],
+      ['p', 50],
+      ['less', 100],
+      ['more', 600],
+      ['rest', 1000],
+    ],
+    [
+      ['0', 'p'],
+      ['p', 'less'],
+      ['p', 'more'],
+      ['more', 'rest'],
+      ['less', 'rest'],
+      ['500', 'q'],
+      ['q', 'rest'],
+      ['rest', '581'],
+    ],
+  )
+  expect(points('q')[0]!.x).toBeCloseTo(540, -1)
+  expect(points('q').at(-1)!.y).toBeGreaterThan(60)
+  expect(points('rest')[0]!.y).toBeGreaterThan(60)
 })

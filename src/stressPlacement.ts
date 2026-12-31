@@ -1245,7 +1245,9 @@ class Placer {
       } else if (strand && this.isArch(strand)) {
         arches.push({ members, reach })
       } else if (strand && this.isLoop(strand)) {
-        for (const beside of this.besideIt(strand)) {
+        for (const beside of this.besideIt(
+          this.fullest(members, anchors, strand),
+        )) {
           hung.push(beside)
         }
       } else {
@@ -1781,6 +1783,46 @@ class Placer {
       tB: B.t,
       rest: this.componentsOf(members.filter(k => !on.has(k))),
     }
+  }
+
+  // The way through a loop that carries the most bases, from whichever foot of it
+  // to whichever other and over no node twice, and the widest of two that carry as
+  // many. At the dog's ASIP 23 haplotypes put 1,532 bp in at one base and another
+  // enters the same bases 81 bp before it: stood on the outermost feet, the loop
+  // was that one's, and the first 68 bp of the rest lay backwards from foot to foot
+  private fullest(members: number[], anchors: Anchor[], widest: Strand) {
+    const own = new Set(members)
+    let best = widest
+    for (const from of anchors) {
+      // the bases to each node by the way of fewest nodes, as spinePath goes, and a
+      // map gives what is added to it as it is read
+      const carried = new Map([
+        [sideKey(from.u, from.uSide), this.c.bp[from.u]!],
+      ])
+      for (const [at, bases] of carried) {
+        for (const [v, side] of this.links[at >> 1]![at % 2 ? 0 : 1]!) {
+          if (own.has(v) && !carried.has(sideKey(v, side))) {
+            carried.set(sideKey(v, side), bases + this.c.bp[v]!)
+          }
+        }
+      }
+      for (const to of anchors) {
+        const bases = carried.get(sideKey(to.u, other(to.uSide))) ?? 0
+        // strandOf reads a way from its first foot on the backbone, and back from
+        // the other the one of fewest nodes may be another
+        const way =
+          from.t <= to.t && bases > best.bases
+            ? this.strandOf(members, [from, to])
+            : undefined
+        if (
+          way &&
+          new Set(way.spine.map(({ k }) => k)).size === way.spine.length
+        ) {
+          best = way
+        }
+      }
+    }
+    return best
   }
 
   // A loop on the backbone and the loops off it that start and end at its own
