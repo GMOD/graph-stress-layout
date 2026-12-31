@@ -1,3 +1,11 @@
+## [2.0.1](https://github.com/GMOD/graph-stress-layout/compare/v2.0.0...v2.0.1) (2026-12-31)
+
+### Bug Fixes
+
+- Skips from one foot take no more of the height than one does, and leave the rest to the loops ([768e97a](https://github.com/GMOD/graph-stress-layout/commit/768e97ae8e3038020117d15233dc3c8f8f32c1ac))
+- A loop stands on the feet of the way through it that carries the most bases ([e7242ba](https://github.com/GMOD/graph-stress-layout/commit/e7242baa9edb70163fe22c1f22745d66f5812dc6))
+- Skips are drawn in only as far as the longest loop needs to hang at its full length ([5d654f5](https://github.com/GMOD/graph-stress-layout/commit/5d654f5217e440c350cfe6e95e14826f6fdfc18d))
+
 ## [2.0.0](https://github.com/GMOD/graph-stress-layout/compare/v1.1.0...v2.0.0) (2026-12-30)
 
 ### Bug Fixes
