@@ -81,7 +81,7 @@ const NAMELESS = 5
 const NAME_GAP = 4
 // how deep a loop hangs per unit of its length at those stances, at the most
 const LOOP_DEPTH = 0.43
-// the share of the room a drawing has that its arches may take
+// the share of the room a drawing has that its arches may take (flattenArches)
 const ARCH_ROOM = 0.35
 // how much smaller than its backbone alone a drawing is fitted before its lines
 // are spaced again for it
@@ -1254,6 +1254,7 @@ class Placer {
     }
     const byReach = (a: Item, b: Item) => a.reach - b.reach
     this.placeAll(arches.sort(byReach))
+    this.flattenArches()
     const risen = this.placed.reduce(
       (top, k) => this.points[k]!.reduce((t, p) => Math.max(t, -p.y), top),
       0,
@@ -1276,6 +1277,46 @@ class Placer {
     // which grows as they are placed
     for (const { members, centre } of this.later) {
       this.placePiece(members, centre)
+    }
+  }
+
+  // Holds the arches, all that is placed so far, to ARCH_ROOM of the height, which
+  // leaves the rest to the loops. Each is placed deeper until it is clear of the
+  // others, and two from one foot never are: at the dog's ASIP skips of 417 and
+  // 223 bp from one base took 134 px of 163, and an insertion of 1.5 kb lay flat
+  // along the backbone in what was left. Arches over one stretch are drawn in by
+  // one factor, so none crosses another that did not. Nothing stands on an arch
+  // (isArch), so only its points and its ink move
+  private flattenArches() {
+    const most = ARCH_ROOM * this.room
+    const arches = [...new Set(this.placed.map(k => this.curves[k]!))]
+      .map(curve => ({
+        curve,
+        lo: curve.pts.reduce((m, p) => Math.min(m, p.x), Infinity),
+        hi: curve.pts.reduce((m, p) => Math.max(m, p.x), -Infinity),
+        top: curve.pts.reduce((m, p) => Math.max(m, -p.y), 0),
+      }))
+      .sort((a, b) => a.lo - b.lo)
+    const drawnIn = new Map<Curve, (p: Point) => Point>()
+    for (let i = 0; i < arches.length;) {
+      let { hi, top } = arches[i]!
+      let end = i + 1
+      for (; end < arches.length && arches[end]!.lo <= hi; end++) {
+        hi = Math.max(hi, arches[end]!.hi)
+        top = Math.max(top, arches[end]!.top)
+      }
+      const by = Math.min(1, most / top)
+      for (const { curve } of arches.slice(i, end)) {
+        drawnIn.set(curve, ({ x, y }) => ({ x, y: y * by }))
+      }
+      i = end
+    }
+    for (const k of this.placed) {
+      this.points[k] = this.points[k]!.map(drawnIn.get(this.curves[k]!)!)
+    }
+    this.ink.trim(0)
+    for (const [curve, flat] of drawnIn) {
+      this.ink.add(curve.pts.map(flat), curve)
     }
   }
 

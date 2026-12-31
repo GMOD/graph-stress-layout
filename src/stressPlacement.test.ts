@@ -707,3 +707,130 @@ test('a node is laid in no more pieces than asked for, however long it is drawn'
   expect(points('huge')).toHaveLength(41)
   expect(points('left').length).toBeLessThanOrEqual(41)
 })
+
+// A cut on a host's ruler, a unit to a bp and to a px, in the 163 px a graph track
+// has: the reference cut at `cuts`, each node of it named by the base it starts at,
+// skips over it from one cut to another, and what is off it with its links
+function onRuler(
+  cuts: number[],
+  skips: [id: string, from: number, to: number][],
+  inserted: [id: string, length: number][] = [],
+  links: [from: string, to: string][] = [],
+) {
+  const starts = [0, ...cuts]
+  const reference = starts.map((start, i) => ({
+    id: String(start),
+    start,
+    bp: (starts[i + 1] ?? start + 500) - start,
+  }))
+  const before = (at: number) => String(starts[starts.indexOf(at) - 1]!)
+  const { points } = placed({
+    graph: {
+      nodes: [
+        ...reference.map(({ id, start, bp }) => ({
+          id,
+          length: bp,
+          bp,
+          drawn: bp,
+          x: start,
+          y: 0,
+          stable: { rank: 0, start },
+        })),
+        ...inserted.map(([id, bp]) => ({ id, length: bp, bp, drawn: bp })),
+        ...skips.map(([id, a, b]) => ({
+          id: ROUTE_ID + id,
+          length: Math.max(4, (b - a) / 4),
+        })),
+      ],
+      edges: [
+        ...cuts.map(at => ({ from: before(at), to: String(at) })),
+        ...links.map(([from, to]) => ({ from, to })),
+        ...skips.flatMap(([id, a, b]) => [
+          { from: before(a), to: ROUTE_ID + id },
+          { from: ROUTE_ID + id, to: String(b) },
+        ]),
+      ],
+    },
+    options: {
+      nodeLengthPerMegabase: 1_000_000,
+      minimumNodeLength: 1,
+      nodeSegmentLength: 3,
+      edgeLength: 2,
+      pane: { width: 1308, height: 163, lanePx: 14, unitsPerPx: 1 },
+      loopsToScale: true,
+      unitsPerBase: 1,
+    },
+  })
+  return { points, top: (id: string) => -lowest(points(ROUTE_ID + id)) }
+}
+
+test('two skips from one foot take no more of the height than one, and leave the rest to a loop, as ASIP has', () => {
+  const beside = (skips: [string, number, number][]) =>
+    onRuler(
+      [500, 723, 878, 917, 959],
+      skips,
+      [['ins', 1500]],
+      [
+        ['723', 'ins'],
+        ['ins', '959'],
+      ],
+    )
+  const one = beside([['outer', 500, 917]])
+  const both = beside([
+    ['inner', 500, 723],
+    ['outer', 500, 917],
+  ])
+  expect(both.top('outer')).toBeCloseTo(0.35 * 163, 0)
+  expect(both.top('inner')).toBeLessThan(both.top('outer') / 2)
+  expect(length(both.points('ins'))).toBeCloseTo(length(one.points('ins')), 0)
+  expect(highest(both.points('ins'))).toBeGreaterThan(80)
+})
+
+test('a skip clear of two that are drawn in keeps its own height', () => {
+  const skips: [string, number, number][] = [
+    ['inner', 500, 723],
+    ['outer', 500, 917],
+    ['apart', 1200, 1290],
+  ]
+  const cuts = [500, 723, 917, 1200, 1290]
+  const alone = onRuler(cuts, skips.slice(2)).top('apart')
+  expect(alone).toBeCloseTo(90 / 4, 0)
+  expect(onRuler(cuts, skips).top('apart')).toBeCloseTo(alone, 6)
+})
+
+test('a skip that starts under one drawn in is drawn in with it', () => {
+  const across: [string, number, number] = ['across', 850, 1000]
+  const cuts = [500, 723, 850, 917, 1000]
+  const both = onRuler(cuts, [['inner', 500, 723], ['outer', 500, 917], across])
+  const alone = onRuler(cuts, [across]).top('across')
+  expect(both.top('outer')).toBeCloseTo(0.35 * 163, 0)
+  expect(both.top('across')).toBeLessThan(alone * 0.9)
+})
+
+test('a short skip goes no higher for where an arch over it stood before it was drawn in', () => {
+  for (const [from, to] of [
+    [706, 716],
+    [906, 910],
+  ] as const) {
+    const { top } = onRuler(
+      [500, from, to, 723, 917].sort((a, b) => a - b),
+      [
+        ['inner', 500, 723],
+        ['outer', 500, 917],
+        ['short', from, to],
+      ],
+    )
+    expect(top('short')).toBeLessThan(14)
+  }
+})
+
+test('a short skip that nearly fills one a little longer stands clear over it', () => {
+  const { top } = onRuler(
+    [500, 501, 511, 516],
+    [
+      ['longer', 500, 516],
+      ['short', 501, 511],
+    ],
+  )
+  expect(top('short')).toBeGreaterThan(top('longer') + 14)
+})
