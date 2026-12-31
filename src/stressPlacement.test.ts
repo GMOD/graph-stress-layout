@@ -769,6 +769,30 @@ function onRuler(
   return { points, top: (id: string) => -lowest(points(ROUTE_ID + id)) }
 }
 
+// the same with insertions far to the right, each from and to one base: `loop0` of
+// the first length, and so on
+const besideLoops = (
+  lengths: number[],
+  cuts: number[],
+  skips: [string, number, number][],
+) => {
+  const feet = lengths.map((_, i) => 3000 * (i + 1))
+  const before = [cuts.at(-1)!, ...feet]
+  return onRuler(
+    [...cuts, ...feet],
+    skips,
+    lengths.map((bp, i) => [`loop${i}`, bp]),
+    feet.flatMap((foot, i): [string, string][] => [
+      [String(before[i]), `loop${i}`],
+      [`loop${i}`, String(foot)],
+    ]),
+  )
+}
+
+// and with one longer than the height can show, which leaves the arches their least
+const besideLong = (cuts: number[], skips: [string, number, number][]) =>
+  besideLoops([5000], cuts, skips)
+
 test('two skips from one foot take no more of the height than one, and leave the rest to a loop, as ASIP has', () => {
   const beside = (skips: [string, number, number][]) =>
     onRuler(
@@ -798,16 +822,20 @@ test('a skip clear of two that are drawn in keeps its own height', () => {
     ['apart', 1200, 1290],
   ]
   const cuts = [500, 723, 917, 1200, 1290]
-  const alone = onRuler(cuts, skips.slice(2)).top('apart')
+  const alone = besideLong(cuts, skips.slice(2)).top('apart')
   expect(alone).toBeCloseTo(90 / 4, 0)
-  expect(onRuler(cuts, skips).top('apart')).toBeCloseTo(alone, 6)
+  expect(besideLong(cuts, skips).top('apart')).toBeCloseTo(alone, 6)
 })
 
 test('a skip that starts under one drawn in is drawn in with it', () => {
   const across: [string, number, number] = ['across', 850, 1000]
   const cuts = [500, 723, 850, 917, 1000]
-  const both = onRuler(cuts, [['inner', 500, 723], ['outer', 500, 917], across])
-  const alone = onRuler(cuts, [across]).top('across')
+  const both = besideLong(cuts, [
+    ['inner', 500, 723],
+    ['outer', 500, 917],
+    across,
+  ])
+  const alone = besideLong(cuts, [across]).top('across')
   expect(both.top('outer')).toBeCloseTo(0.35 * 163, 0)
   expect(both.top('across')).toBeLessThan(alone * 0.9)
 })
@@ -817,7 +845,7 @@ test('a short skip goes no higher for where an arch over it stood before it was 
     [706, 716],
     [906, 910],
   ] as const) {
-    const { top } = onRuler(
+    const { top } = besideLong(
       [500, from, to, 723, 917].sort((a, b) => a - b),
       [
         ['inner', 500, 723],
@@ -838,6 +866,32 @@ test('a short skip that nearly fills one a little longer stands clear over it', 
     ],
   )
   expect(top('short')).toBeGreaterThan(top('longer') + 14)
+})
+
+const fromOneFoot: [string, number, number][] = [
+  ['inner', 500, 723],
+  ['outer', 500, 917],
+]
+
+test('skips are drawn in as far as the longest loop needs to hang at its full length, and no further', () => {
+  const cuts = [500, 723, 917]
+  const alone = onRuler(cuts, fromOneFoot)
+  const beside = besideLoops([20, 150, 20], cuts, fromOneFoot)
+  // 150 px of bases and the 40 a loop is drawn at the least, 0.43 of that deep
+  const full = 150 + 40
+  expect(alone.top('outer')).toBeGreaterThan(163 - 0.43 * full + 20)
+  expect(beside.top('outer')).toBeCloseTo(163 - 0.43 * full, 0)
+  expect(length(beside.points('loop1')) / full).toBeCloseTo(1, 1)
+})
+
+test('skips beside a loop that has its full length already stay as they were placed, as UGT2B17 has', () => {
+  const cuts = [500, 723, 917]
+  const alone = onRuler(cuts, fromOneFoot)
+  const beside = besideLoops([20], cuts, fromOneFoot)
+  expect(alone.top('outer')).toBeGreaterThan(0.6 * 163)
+  for (const id of ['inner', 'outer']) {
+    expect(beside.top(id)).toBeCloseTo(alone.top(id), 6)
+  }
 })
 
 test('a loop stands where the way through it of most bases does, and a way into it from elsewhere moves neither foot, as ASIP has', () => {

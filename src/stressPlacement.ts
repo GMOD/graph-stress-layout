@@ -81,7 +81,8 @@ const NAMELESS = 5
 const NAME_GAP = 4
 // how deep a loop hangs per unit of its length at those stances, at the most
 const LOOP_DEPTH = 0.43
-// the share of the room a drawing has that its arches may take (flattenArches)
+// the share of the room a drawing has that its arches may take, however much its
+// loops are drawn in (flattenArches)
 const ARCH_ROOM = 0.35
 // how much smaller than its backbone alone a drawing is fitted before its lines
 // are spaced again for it
@@ -1256,7 +1257,7 @@ class Placer {
     }
     const byReach = (a: Item, b: Item) => a.reach - b.reach
     this.placeAll(arches.sort(byReach))
-    this.flattenArches()
+    this.flattenArches(hung)
     const risen = this.placed.reduce(
       (top, k) => this.points[k]!.reduce((t, p) => Math.max(t, -p.y), top),
       0,
@@ -1282,15 +1283,28 @@ class Placer {
     }
   }
 
-  // Holds the arches, all that is placed so far, to ARCH_ROOM of the height, which
-  // leaves the rest to the loops. Each is placed deeper until it is clear of the
-  // others, and two from one foot never are: at the dog's ASIP skips of 417 and
-  // 223 bp from one base took 134 px of 163, and an insertion of 1.5 kb lay flat
-  // along the backbone in what was left. Arches over one stretch are drawn in by
-  // one factor, so none crosses another that did not. Nothing stands on an arch
-  // (isArch), so only its points and its ink move
-  private flattenArches() {
-    const most = ARCH_ROOM * this.room
+  // Draws in the arches, all that is placed so far, as far as the longest loop
+  // needs: to the height left over where that loop hangs at its full length, which
+  // is its bases at the px a base of the backbone is drawn at, and the least a loop
+  // is drawn at. A loop hangs LOOP_DEPTH of its length deep. Arches lower than that
+  // stay as placed, and none is drawn in below ARCH_ROOM of the height, where the
+  // loops are drawn in instead (fitTo).
+  //
+  // An arch is placed deeper until it is clear of the others, and two from one foot
+  // never are: at the dog's ASIP skips of 417 and 223 bp from one base took 134 px
+  // of 163, and an insertion of 1.5 kb lay flat along the backbone in what was left.
+  // At UGT2B17 the loops are at their full length beside an arch of 156 px of 245.
+  //
+  // Arches over one stretch are drawn in by one factor, so none crosses another
+  // that did not. Nothing stands on an arch (isArch), so only its points and its
+  // ink move
+  private flattenArches(hung: Strand[]) {
+    const deepest = hung.reduce(
+      (depth, { bases }) =>
+        Math.max(depth, LOOP_DEPTH * (bases * this.perBase + this.leastLoop)),
+      0,
+    )
+    const most = Math.max(ARCH_ROOM * this.room, this.room - deepest)
     const arches = [...new Set(this.placed.map(k => this.curves[k]!))]
       .map(curve => ({
         curve,
