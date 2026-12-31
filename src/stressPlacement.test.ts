@@ -1036,3 +1036,92 @@ test('a way is as long as it is drawn, though read from its other foot it would 
   expect(points('q').at(-1)!.y).toBeGreaterThan(60)
   expect(points('rest')[0]!.y).toBeGreaterThan(60)
 })
+
+// Tomato chr5:38,432,301-38,432,658, 0.26 bp a px: 34,419 bp of one haplotype go
+// on from a 1 bp node at the foot of another's loop, and are 137,676 px long at
+// the scale of the reference. Each of the loop's 40 stances weighed 16 ways for
+// them, in up to six orders, and the track had not drawn after 110 s
+test('a search for clear places ends, and what is left hangs at its own length from its own foot', () => {
+  const request: StressRequest = {
+    graph: {
+      nodes: [
+        {
+          id: 'before',
+          length: 6505,
+          bp: 6505,
+          drawn: 198.3232,
+          x: -153.11,
+          y: 0,
+          stable: { rank: 0, start: 38427012 },
+        },
+        {
+          id: 'gap',
+          length: 4,
+          bp: 4,
+          drawn: 0.122,
+          x: 45.213,
+          y: 0,
+          stable: { rank: 0, start: 38433517 },
+        },
+        {
+          id: 'after',
+          length: 1363,
+          bp: 1363,
+          drawn: 41.5549,
+          x: 45.335,
+          y: 0,
+          stable: { rank: 0, start: 38433521 },
+        },
+        { id: 'foot', length: 1, bp: 1, drawn: 0.0305, x: 38.164, y: 30 },
+        { id: 'loop', length: 320, bp: 320, drawn: 9.7561, x: 99.325, y: 30 },
+        {
+          id: 'tail',
+          length: 34419,
+          bp: 34419,
+          drawn: 1049.3598,
+          x: 40.664,
+          y: 60,
+        },
+      ],
+      edges: [
+        { from: 'foot', to: 'loop' },
+        { from: 'foot', to: 'tail' },
+        { from: 'loop', to: 'after' },
+        { from: 'before', to: 'foot' },
+        { from: 'before', to: 'gap' },
+        { from: 'gap', to: 'after' },
+      ],
+    },
+    options: {
+      quality: 2,
+      linearLayout: false,
+      nodeLengthPerMegabase: 11733.783910635502,
+      minimumNodeLength: 5,
+      edgeLength: 0.015243902439024388,
+      nodeSegmentLength: 0.04573170731707316,
+      componentSeparation: 15,
+      rotateComponents: false,
+      engine: 'stress',
+      pane: {
+        width: 1308,
+        height: 163,
+        unitsPerPx: 0.007621951219512194,
+        lanePx: 15.57962477583986,
+      },
+      loopsToScale: true,
+      unitsPerBase: 0.03048780487804878,
+      maximumNodeSegments: 544,
+    },
+  }
+  const { points } = placed(request)
+  const tail = points('tail')
+  const [foot] = points('foot')
+  expect(polylineLength(tail)).toBeGreaterThan(0.98 * 1049.36)
+  expect(polylineLength(tail)).toBeLessThan(1.02 * 1049.36)
+  const off = Math.min(
+    ...[tail[0]!, tail.at(-1)!].map(p =>
+      Math.hypot(p.x - foot!.x, p.y - foot!.y),
+    ),
+  )
+  expect(off).toBeLessThan(0.2)
+}, 60_000)

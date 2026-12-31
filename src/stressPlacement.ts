@@ -89,6 +89,12 @@ const ARCH_ROOM = 0.35
 const REFITTED_FROM = 1.2
 // how many orders of placing the pieces are tried
 const MOST_ORDERS = 6
+// how many points and pieces of line may be weighed against each other to find
+// where the pieces of one order go. A count and not a time, so a drawing is the
+// same wherever it is laid out. Past it a piece hangs the first way it could
+const MOST_WEIGHED = 20_000_000
+// a point laid on a curve costs about as much as this many pieces of line looked at
+const POINT_WEIGHS = 8
 const BAR_SLIDES = [0, -1 / 3, 1 / 3, -2 / 3, 2 / 3]
 const SIDES: Side[] = [0, 1]
 
@@ -595,6 +601,8 @@ const worse = (a: Conflict, b: Conflict) =>
 class Ink {
   private readonly cells = new Map<number, Segment[]>()
   private readonly lists: Segment[][] = []
+  // the points and pieces of line `meets` has weighed
+  weighed = 0
 
   constructor(readonly cell: number) {}
 
@@ -658,6 +666,7 @@ class Ink {
     let crossings = 0
     let linkCrossings = 0
     let touches = 0
+    this.weighed += POINT_WEIGHS * pts.length
     for (let i = 1; i < pts.length && crossings <= most; i++) {
       const from = pts[i - 1]!
       const to = pts[i]!
@@ -678,8 +687,9 @@ class Ink {
       const cy = Math.floor(mid.y / this.cell)
       for (let gx = cx - 1; gx <= cx + 1; gx++) {
         for (let gy = cy - 1; gy <= cy + 1; gy++) {
-          for (const { a, b, curve, link } of this.cells.get(cellKey(gx, gy)) ??
-            []) {
+          const near = this.cells.get(cellKey(gx, gy)) ?? []
+          this.weighed += near.length
+          for (const { a, b, curve, link } of near) {
             if (
               (a.x < lowX && b.x < lowX) ||
               (a.x > highX && b.x > highX) ||
@@ -1143,6 +1153,8 @@ class Placer {
   private readonly later: { members: number[]; centre: Point }[] = []
   private met = NOTHING
   private trying = false
+  // what may be weighed in all before the search for clear places ends
+  private mostWeighed = Infinity
   // how long a base of backbone is drawn, the links between its nodes included,
   // and the share of that a base of a loop is drawn at
   private readonly perBase: number
@@ -1274,6 +1286,7 @@ class Placer {
       [...loopsFirst, ...others].sort(byReach),
     ])
     small.sort((a, b) => a.length - b.length)
+    this.startSearch()
     for (const members of small) {
       this.placePiece(members)
     }
@@ -1388,7 +1401,8 @@ class Placer {
       if (!best || worse(met, best.met) < 0) {
         best = { order: last, met }
       }
-      if (blamed.size === 0) {
+      // one that ran out weighed less than it needed to, and another would too
+      if (blamed.size === 0 || !this.searches) {
         break
       }
       if (i === orders.length - 1) {
@@ -1404,8 +1418,23 @@ class Placer {
     }
   }
 
+  private get weighed() {
+    return this.ink === this.fineInk
+      ? this.ink.weighed
+      : this.ink.weighed + this.fineInk.weighed
+  }
+
+  private get searches() {
+    return this.weighed < this.mostWeighed
+  }
+
+  private startSearch() {
+    this.mostWeighed = this.weighed + MOST_WEIGHED
+  }
+
   // the items that met something where they were placed
   private placeAll(items: Item[]) {
+    this.startSearch()
     const blamed = new Set<Item>()
     for (const item of items) {
       const before = this.met
@@ -1609,6 +1638,10 @@ class Placer {
     ink: Ink,
     follow?: (mapped: Mapped) => void,
   ) {
+    const [first] = candidates
+    if (first && !this.searches) {
+      return first(gap / 8)
+    }
     const step = (gap * CLEAR) / 2
     let best: { candidate: Candidate; own: Conflict; met: Conflict } | undefined
     let centreClear = false
@@ -1640,7 +1673,7 @@ class Placer {
       if (!best || worse(met, best.met) < 0) {
         best = { candidate, own, met }
       }
-      if (worse(met, NOTHING) === 0) {
+      if (worse(met, NOTHING) === 0 || !this.searches) {
         break
       }
     }
