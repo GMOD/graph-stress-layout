@@ -1,3 +1,9 @@
+## [2.0.2](https://github.com/GMOD/graph-stress-layout/compare/v2.0.1...v2.0.2) (2026-12-31)
+
+### Bug Fixes
+
+- The search for clear places ends after a set amount of work, and what is left hangs the first way it could ([9e76ac5](https://github.com/GMOD/graph-stress-layout/commit/9e76ac5f95e235d15c25298300f95da0cffa0973))
+
 ## [2.0.1](https://github.com/GMOD/graph-stress-layout/compare/v2.0.0...v2.0.1) (2026-12-31)
 
 ### Bug Fixes
